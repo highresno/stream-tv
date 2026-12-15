@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- All user-visible labels live here (one place per label). Code names are in GLOSSARY.md. -->
+<resources>
+    <string name="app_name">Stream TV</string>
+
+    <!-- Library -->
+    <string name="section_continue">Fortsett å se</string>
+    <string name="section_series">Serier</string>
+    <string name="section_movies">Filmer</string>
+    <string name="series_counts">%1$s · %2$s</string>
+    <plurals name="seasons"><item quantity="one">%d sesong</item><item quantity="other">%d sesonger</item></plurals>
+    <plurals name="episodes"><item quantity="one">%d episode</item><item quantity="other">%d episoder</item></plurals>
+    <string name="series_next">Neste: %1$s</string>
+    <string name="time_left">%1$s igjen</string>
+    <string name="empty_title">Fant ingen filmer</string>
+    <string name="empty_body">Legg filmer og serier på telefonen, for eksempel i Filmer eller Nedlastinger.</string>
+    <string name="permission_title">Gi tilgang til filene</string>
+    <string name="permission_body">Stream TV trenger tilgang til alle filer for å finne filmer og .srt-undertekstene ved siden av dem.</string>
+    <string name="permission_button">Gi tilgang</string>
+    <string name="badge_subtitles">CC</string>
+    <string name="refresh">Oppdater bibliotek</string>
+
+    <!-- Series -->
+    <string name="back">Tilbake</string>
+    <string name="season_tab">Sesong %d</string>
+    <string name="continue_episode">Fortsett %1$s</string>
+    <string name="play_episode">Spill %1$s</string>
+    <string name="watched">Sett</string>
+    <string name="episode_code">S%1$d E%2$d</string>
+    <string name="season_label">Sesong</string>
+
+    <!-- Film sheet -->
+    <string name="subtitles">Undertekster</string>
+    <string name="subtitles_off">Av</string>
+    <string name="subtitles_off_note_none">Fant ingen .srt ved siden av filen</string>
+    <string name="subtitles_off_note">Ingen undertekster</string>
+    <string name="subtitle_found_auto">%1$s · funnet automatisk</string>
+    <string name="subtitle_embedded">Innebygd i filen</string>
+    <string name="subtitle_image_unsupported">Bildebasert tekst i filen · støttes ikke</string>
+    <string name="subtitle_picked">Valgt fil</string>
+    <string name="pick_srt">Velg .srt-fil</string>
+    <string name="cta_play">Spill</string>
+    <string name="cta_play_on">Spill på %1$s</string>
+    <string name="cta_resume">Fortsett fra %1$s</string>
+    <string name="cta_resume_on">Fortsett fra %1$s på %2$s</string>
+    <string name="cta_from_start">Spill fra start</string>
+    <string name="cta_unsupported">Kan ikke spilles</string>
+    <string name="mode_direct">Spilles direkte</string>
+    <string name="mode_remux">Pakkes om</string>
+    <string name="mode_remux_audio">Lyd gjøres om</string>
+    <string name="mode_unsupported">Format støttes ikke</string>
+    <string name="mode_checking">Sjekker filen …</string>
+    <string name="unknown_title">Ukjent</string>
+
+    <!-- TV picker and pairing -->
+    <string name="pick_tv">Velg TV</string>
+    <string name="pick_tv_hint">Telefonen og TV-en må være på samme Wi-Fi.</string>
+    <string name="searching_tvs">Leter etter TV-er …</string>
+    <string name="kind_airplay">Apple TV · AirPlay</string>
+    <string name="kind_airplay_other">AirPlay</string>
+    <string name="status_connected">Valgt</string>
+    <string name="status_ready">Klar</string>
+    <string name="status_needs_code">Trenger kode</string>
+    <string name="pair_title">Skriv inn koden fra TV-en</string>
+    <string name="pair_body">%1$s viser nå fire siffer. Dette gjør du bare én gang.</string>
+    <string name="pair_waiting">Ber %1$s om en kode …</string>
+    <string name="pair_done">Koblet til %1$s</string>
+    <string name="pair_wrong">Feil kode. TV-en viser en ny kode.</string>
+    <string name="pair_failed">Fikk ikke koblet til %1$s. Sjekk at TV-en er på og prøv igjen.</string>
+    <string name="key_delete">Slett</string>
+
+    <!-- Player -->
+    <string name="close_player">Lukk spiller</string>
+    <string name="playing_on">Spilles på %1$s</string>
+    <string name="on_tv">På %1$s</string>
+    <string name="connecting_to">Kobler til %1$s …</string>
+    <string name="preparing">Gjør klar filmen …</string>
+    <string name="back_10">10 sekunder tilbake</string>
+    <string name="forward_10">10 sekunder frem</string>
+    <string name="play">Spill</string>
+    <string name="pause">Pause</string>
+    <string name="stop">Stopp</string>
+    <string name="subtitle_button">Tekst: %1$s</string>
+    <string name="position_label">Posisjon i filmen</string>
+    <string name="toast_stopped">Avspilling stoppet</string>
+    <string name="toast_connected">Valgte %1$s</string>
+    <string name="toast_unsupported">Dette formatet kan ikke spilles uten full konvertering.</string>
+    <string name="toast_play_failed">Fikk ikke startet avspilling på %1$s: %2$s</string>
+    <string name="toast_ended">Ferdig: %1$s</string>
+    <string name="toast_no_wifi">Koble telefonen til Wi-Fi først.</string>
+    <string name="toast_subtitle_failed">Klarte ikke å lese undertekstfilen.</string>
+
+    <!-- Durations -->
+    <string name="dur_hm">%1$d t %2$d min</string>
+    <string name="dur_m">%1$d min</string>
+
+    <!-- Notification -->
+    <string name="notification_channel">Avspilling</string>
+</resources>
