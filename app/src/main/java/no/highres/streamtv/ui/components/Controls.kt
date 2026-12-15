@@ -29,6 +29,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -50,6 +51,14 @@ fun Modifier.tap(enabled: Boolean = true, label: String? = null, role: Role = Ro
         .scale(scale)
         .then(if (label != null) Modifier.semantics { contentDescription = label } else Modifier)
         .clickable(source, indication = null, enabled = enabled, role = role, onClick = onClick)
+}
+
+/** Lets a row scroll edge to edge inside a padded parent by widening it [horizontal] on each side. */
+fun Modifier.bleed(horizontal: Dp): Modifier = this.layout { measurable, constraints ->
+    val extra = horizontal.roundToPx() * 2
+    val max = if (constraints.hasBoundedWidth) constraints.maxWidth + extra else constraints.maxWidth
+    val placeable = measurable.measure(constraints.copy(minWidth = max, maxWidth = max))
+    layout(constraints.maxWidth, placeable.height) { placeable.place(-extra / 2, 0) }
 }
 
 /** Lit accent glow, only for the active or primary element. */

@@ -68,6 +68,7 @@
     <string name="pair_wrong">Feil kode. TV-en viser en ny kode.</string>
     <string name="pair_failed">Fikk ikke koblet til %1$s. Sjekk at TV-en er på og prøv igjen.</string>
     <string name="key_delete">Slett</string>
+    <string name="retry">Prøv igjen</string>
 
     <!-- Player -->
     <string name="close_player">Lukk spiller</string>
