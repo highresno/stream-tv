@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -72,7 +73,7 @@ fun App(vm: MainViewModel, hasFileAccess: Boolean, onGrantAccess: () -> Unit, on
                 is Screen.Series -> {
                     BackHandler { vm.goLibrary() }
                     val show = library.shows.firstOrNull { it.key == s.showKey }
-                    if (show == null) vm.goLibrary() else SeriesScreen(show, progress, vm.nextEpisode(show), vm::goLibrary, { e: Episode -> vm.openFilm(e) }, bottomPad)
+                    if (show == null) LaunchedEffect(Unit) { vm.goLibrary() } else SeriesScreen(show, progress, vm.nextEpisode(show), vm::goLibrary, { e: Episode -> vm.openFilm(e) }, bottomPad)
                 }
             }
         }

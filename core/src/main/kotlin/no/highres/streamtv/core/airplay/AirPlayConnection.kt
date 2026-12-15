@@ -27,10 +27,19 @@ class AirPlayConnection(val host: String, val port: Int, connectTimeoutMs: Int =
         session = HapSession(outputKey, inputKey)
     }
 
-    /** Sends a request and waits for its response. Thread-safe; requests are serialized. */
+    /**
+     * Sends a request and waits for its response. Thread-safe; requests are serialized.
+     * Any failure (timeouts included) closes the connection, since a late reply would
+     * otherwise be read as the answer to the next request.
+     */
     fun exchange(request: HttpMessage): HttpMessage = synchronized(lock) {
-        send(request.encode())
-        readMessage()
+        try {
+            send(request.encode())
+            readMessage()
+        } catch (e: Exception) {
+            close()
+            throw e
+        }
     }
 
     fun send(raw: ByteArray) {

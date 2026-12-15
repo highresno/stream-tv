@@ -26,6 +26,9 @@ object FfmpegArgs {
         a += listOf("-hide_banner", "-nostdin", "-y", "-loglevel", "warning")
         // ffmpeg seeks ~0.13 s before -ss when the video has B-frames; +0.2 s keeps it on this keyframe.
         if (keyframeSec > 0.0) a += listOf("-ss", fmt(keyframeSec + 0.2))
+        // Stream copy is far faster than real time; throttle it so a whole UHD film is not
+        // written to the phone at once. The burst covers the minute before the start point.
+        a += listOf("-readrate", "4", "-readrate_initial_burst", "90")
         a += listOf("-i", input, "-map", "0:${plan.videoIndex}")
         plan.audioIndex?.let { a += listOf("-map", "0:$it") }
         a += listOf("-c:v", "copy")

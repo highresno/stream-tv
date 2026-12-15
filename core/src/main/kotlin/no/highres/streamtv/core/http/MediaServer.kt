@@ -69,8 +69,8 @@ class MediaServer(bindAddress: InetAddress? = null) : Closeable {
                     respond(req, out, keepAlive)
                     if (!keepAlive) return
                 }
-            } catch (_: SocketException) {
-            } catch (_: java.io.IOException) {
+            } catch (_: Exception) {
+                // A broken or malformed request only ends this connection, never the app.
             }
         }
     }
@@ -133,10 +133,10 @@ class MediaServer(bindAddress: InetAddress? = null) : Closeable {
             val m = Regex("""bytes=(\d*)-(\d*)""").find(r)
             if (m != null) {
                 val a = m.groupValues[1]; val b = m.groupValues[2]
-                if (a.isEmpty() && b.isNotEmpty()) { start = maxOf(0, length - b.toLong()) }
+                if (a.isEmpty() && b.isNotEmpty()) { start = maxOf(0, length - (b.toLongOrNull() ?: Long.MAX_VALUE)) }
                 else {
-                    start = a.toLongOrNull() ?: 0
-                    if (b.isNotEmpty()) end = minOf(end, b.toLong())
+                    start = a.toLongOrNull() ?: Long.MAX_VALUE
+                    if (b.isNotEmpty()) end = minOf(end, b.toLongOrNull() ?: end)
                 }
                 partial = true
             }

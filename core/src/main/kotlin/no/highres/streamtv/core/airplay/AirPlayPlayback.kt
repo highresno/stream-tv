@@ -12,9 +12,10 @@ data class PlaybackInfo(
     val rate: Double,
     val readyToPlay: Boolean,
     val error: String? = null,
+    /** True once the TV reports anything about a loaded item. A live (EVENT) playlist can report no duration. */
+    val hasMedia: Boolean = duration > 0.0 || readyToPlay,
 ) {
     val isPlaying: Boolean get() = rate > 0.0
-    val hasMedia: Boolean get() = duration > 0.0
 }
 
 /**
@@ -26,7 +27,7 @@ class AirPlayPlayback private constructor(
     private val control: AirPlayConnection,
     private val verified: VerifiedSession,
 ) : Closeable {
-    private var cseq = 0
+    private val cseq = java.util.concurrent.atomic.AtomicInteger(0)
     private val sessionId = Random.nextLong(0, 1L shl 32)
     private val dacpId = Random.nextLong().toULong().toString(16).uppercase()
     private val activeRemote = Random.nextLong(0, 1L shl 32).toString()
@@ -96,7 +97,7 @@ class AirPlayPlayback private constructor(
 
     private fun rtsp(method: String, uri: String = sessionUri, body: Any? = null): HttpMessage {
         val headers = linkedMapOf(
-            "CSeq" to (cseq++).toString(),
+            "CSeq" to cseq.getAndIncrement().toString(),
             "DACP-ID" to dacpId,
             "Active-Remote" to activeRemote,
             "Client-Instance" to dacpId,
@@ -169,6 +170,7 @@ class AirPlayPlayback private constructor(
             rate = (m["rate"] as? Number)?.toDouble() ?: 0.0,
             readyToPlay = m["readyToPlay"] == true || (m["readyToPlay"] as? Number)?.toInt() == 1,
             error = err,
+            hasMedia = "duration" in m, // as pyatv: the key is there once an item is loaded
         )
     }
 

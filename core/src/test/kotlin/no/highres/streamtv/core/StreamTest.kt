@@ -21,13 +21,15 @@ import java.net.URL
 import java.nio.file.Files
 
 class StreamTest {
-    private fun info(container: String, video: String, audio: String, ch: Int = 2) = MediaInfo(
-        container, 100.0, VideoStream(0, video, 1920, 1080, false), listOf(AudioStream(1, audio, ch, "eng", true)), emptyList(),
+    private fun info(container: String, video: String, audio: String, ch: Int = 2, tag: String = "") = MediaInfo(
+        container, 100.0, VideoStream(0, video, 1920, 1080, false, tag), listOf(AudioStream(1, audio, ch, "eng", true)), emptyList(),
     )
 
     @Test fun choosesPlan() {
         assertEquals(DeliveryMode.DIRECT, StreamPlan.choose(info("mov,mp4,m4a,3gp,3g2,mj2", "h264", "aac"), false).mode)
         assertEquals(DeliveryMode.REMUX, StreamPlan.choose(info("mov,mp4,m4a,3gp,3g2,mj2", "h264", "aac"), true).mode)
+        assertEquals(DeliveryMode.DIRECT, StreamPlan.choose(info("mov,mp4,m4a,3gp,3g2,mj2", "hevc", "aac", tag = "hvc1"), false).mode)
+        assertEquals(DeliveryMode.REMUX, StreamPlan.choose(info("mov,mp4,m4a,3gp,3g2,mj2", "hevc", "aac", tag = "hev1"), false).mode)
         assertEquals(DeliveryMode.REMUX, StreamPlan.choose(info("matroska,webm", "hevc", "eac3", 6), false).mode)
         val dts = StreamPlan.choose(info("matroska,webm", "hevc", "dts", 6), false)
         assertEquals(DeliveryMode.REMUX_AUDIO, dts.mode)
@@ -85,6 +87,13 @@ class StreamTest {
             assertEquals(1000, seg.inputStream.readBytes().size)
             val missing = URL("http://127.0.0.1:${s.port}/s/1/seg/../x").openConnection() as HttpURLConnection
             assertEquals(404, missing.responseCode)
+            // Malformed requests get no answer (or 416) but must not break the server.
+            java.net.Socket("127.0.0.1", s.port).use { it.getOutputStream().write("GET /%zz HTTP/1.1\r\n\r\n".toByteArray()); it.getInputStream().read() }
+            val huge = URL("http://127.0.0.1:${s.port}/s/1/a.mp4").openConnection() as HttpURLConnection
+            huge.setRequestProperty("Range", "bytes=99999999999999999999-")
+            assertEquals(416, huge.responseCode)
+            val again = URL("http://127.0.0.1:${s.port}/s/1/a.mp4").openConnection() as HttpURLConnection
+            assertEquals(200, again.responseCode)
         }
     }
 }

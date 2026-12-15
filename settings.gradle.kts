@@ -14,5 +14,5 @@ dependencyResolutionManagement {
 }
 rootProject.name = "streamtv"
 include(":core")
-// `-PcoreOnly` builds and tests the pure Kotlin core without an Android SDK.
+// `-PcoreOnly` builds and tests only the pure Kotlin core.
 if (!providers.gradleProperty("coreOnly").isPresent) include(":app")

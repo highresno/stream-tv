@@ -35,6 +35,12 @@ class StreamSession(
     var offsetSec = 0.0
         private set
 
+    /** Stream time before which segments were deleted to save space. */
+    @Volatile private var prunedUntilSec = 0.0
+
+    /** Earliest film time the TV can still seek to without restarting the stream. */
+    val earliestSec: Double get() = offsetSec + prunedUntilSec
+
     /** Path on the media server that the TV should open. */
     lateinit var urlPath: String
         private set
@@ -64,7 +70,7 @@ class StreamSession(
         dir.mkdirs()
         // Start a minute early so rewinding a little after "continue" works.
         val wanted = (startSec - 60).coerceAtLeast(0.0)
-        offsetSec = MediaProbe.keyframeAtOrBefore(videoPath, wanted) ?: 0.0
+        offsetSec = MediaProbe.keyframeAtOrBefore(videoPath, wanted, info.startSec) ?: 0.0
         if (offsetSec > wanted + 1) offsetSec = 0.0
 
         val hasSubs = cues != null && subtitleName != null
@@ -85,18 +91,20 @@ class StreamSession(
         val args = FfmpegArgs.remux(videoPath, dir.path, offsetSec, plan)
         ffmpeg = FFmpegKit.executeWithArgumentsAsync(args.toTypedArray()) { }
 
-        // Wait for two segments (or the end), so the TV does not stall at once.
-        val deadline = System.currentTimeMillis() + 45_000
+        // Wait until two segments past the start point exist (or the end), so the TV neither
+        // stalls at once nor gets clamped to the end of a playlist that is still too short.
+        val startAt = (startSec - offsetSec).coerceAtLeast(0.0)
+        val deadline = System.currentTimeMillis() + 60_000
         while (true) {
             val s = ffmpeg!!
             val state = HlsPlaylists.parseVideo(runCatching { File(dir, FfmpegArgs.PLAYLIST).readText() }.getOrDefault(""))
-            if (state.segments >= 2 || state.complete) break
+            if ((state.segments >= 2 && state.producedSec >= startAt + 12) || state.complete) break
             val rc = s.returnCode
             if (rc != null && !ReturnCode.isSuccess(rc)) error("ffmpeg: ${s.failStackTrace ?: s.allLogsAsString.takeLast(300)}")
             if (System.currentTimeMillis() > deadline) error("timeout preparing stream")
             delay(250)
         }
-        return (startSec - offsetSec).coerceAtLeast(0.0)
+        return startAt
     }
 
     /** Frees disk space by deleting segments well behind [streamPosSec] when storage runs low. */
@@ -110,16 +118,20 @@ class StreamSession(
                 line.startsWith("#EXTINF:") -> dur = line.removePrefix("#EXTINF:").substringBefore(',').toDoubleOrNull() ?: 0.0
                 line.endsWith(".m4s") -> {
                     t += dur
-                    if (t < streamPosSec - 120) File(dir, line.trim()).delete()
+                    if (t < streamPosSec - 120) {
+                        File(dir, line.trim()).delete()
+                        if (t > prunedUntilSec) prunedUntilSec = t
+                    }
                 }
             }
         }
     }
 
+    /** Safe to call more than once and from any thread. */
     fun close() {
-        ffmpeg?.let { FFmpegKit.cancel(it.sessionId) }
+        runCatching { ffmpeg?.let { FFmpegKit.cancel(it.sessionId) } }
         server.removeAll(prefix)
-        dir.deleteRecursively()
+        runCatching { dir.deleteRecursively() }
     }
 
     companion object {

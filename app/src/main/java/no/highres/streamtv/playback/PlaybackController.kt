@@ -4,6 +4,7 @@ import android.content.ComponentName
 import android.content.Context
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -59,7 +60,10 @@ class PlaybackController(
     private val settings: Settings,
     private val progress: WatchProgress,
 ) {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val scope = CoroutineScope(
+        SupervisorJob() + Dispatchers.Main.immediate +
+            CoroutineExceptionHandler { _, e -> android.util.Log.w("StreamTV", "playback task failed", e) },
+    )
     /** All AirPlay traffic goes through one thread so requests never interleave. */
     private val airplay = Dispatchers.IO.limitedParallelism(1)
     private val server = MediaServer()
@@ -74,8 +78,8 @@ class PlaybackController(
     private var session: StreamSession? = null
     private var receiver: AirPlayPlayback? = null
     private var pollJob: Job? = null
-    private var startJob: Job? = null
-    private var generation = 0
+    private var attempt: Attempt? = null
+    @Volatile private var generation = 0
     private var mediaController: com.google.common.util.concurrent.ListenableFuture<MediaController>? = null
 
     private fun say(id: Int, vararg args: Any) { _messages.tryEmit(context.getString(id, *args)) }
@@ -100,34 +104,41 @@ class PlaybackController(
         teardown(saveProgress = old != null && old.item.id != item.id)
         _state.value = NowPlaying(item, tv, Stage.PREPARING, startSec, item.file.durationMs / 1000.0, true, subtitle, options)
         connectSessionService()
-        startJob = scope.launch {
+        val a = Attempt()
+        attempt = a
+        // Never cancelled: the blocking AirPlay calls cannot be interrupted, so the attempt
+        // checks [Attempt.cancelled] instead and hands what it owns to teardown.
+        scope.launch(Dispatchers.IO) {
             try {
-                val (sess, startAt) = withContext(Dispatchers.IO) {
-                    val info = MediaProbe.probe(item.file.path, item.file.sizeBytes) ?: error("could not read file")
-                    val plan = StreamPlan.choose(info, needsSubtitles = subtitle != null)
-                    if (plan.mode == DeliveryMode.UNSUPPORTED) throw UnsupportedOperationException()
-                    val cues = subtitle?.let { runCatching { subtitleLoader.cues(item.file.path, it) }.getOrElse { say(R.string.toast_subtitle_failed); null } }
-                    val s = StreamSession(server, workRoot, item.file.path, info, plan)
-                    if (info.durationSec > 0) _state.value = _state.value?.copy(durationSec = info.durationSec)
-                    val label = subtitle?.let { subtitleLabel(it) }
-                    val at = try { s.start(startSec, cues, label, subtitle?.language) } catch (e: Exception) { s.close(); throw e }
-                    s to at
-                }
-                if (gen != generation) { sess.close(); return@launch }
-                session = sess
-                _state.value = _state.value?.copy(stage = Stage.CONNECTING)
+                val info = MediaProbe.probe(item.file.path, item.file.sizeBytes) ?: error("could not read file")
+                val plan = StreamPlan.choose(info, needsSubtitles = subtitle != null)
+                if (plan.mode == DeliveryMode.UNSUPPORTED) throw UnsupportedOperationException()
+                val cues = subtitle?.let { runCatching { subtitleLoader.cues(item.file.path, it) }.getOrElse { say(R.string.toast_subtitle_failed); null } }
+                if (a.cancelled) return@launch
+                val sess = StreamSession(server, workRoot, item.file.path, info, plan)
+                a.session = sess
+                if (a.cancelled) { sess.close(); return@launch }
+                onMain(gen) { if (info.durationSec > 0) _state.value = _state.value?.copy(durationSec = info.durationSec) }
+                val label = subtitle?.let { subtitleLabel(it) }
+                val startAt = sess.start(startSec, cues, label, subtitle?.language)
+                if (a.cancelled) return@launch
+                if (!onMain(gen) { session = sess; _state.value = _state.value?.copy(stage = Stage.CONNECTING) }) return@launch
                 val creds = settings.credentials(tv.id) ?: throw AirPlayException(AirPlayException.Reason.AUTH_FAILED, "not paired")
                 val r = withContext(airplay) {
                     AirPlayPlayback.start(tv.host, tv.port, creds, startAt) { ip -> "http://$ip:${server.port}${sess.urlPath}" }
                 }
-                if (gen != generation) { withContext(airplay) { r.stop() }; return@launch }
-                receiver = r
-                _state.value = _state.value?.copy(stage = Stage.PLAYING, playing = true)
-                pollJob = scope.launch { poll(gen) }
+                a.receiver = r
+                if (a.cancelled) { withContext(airplay) { runCatching { r.stop() } }; return@launch }
+                onMain(gen) {
+                    receiver = r
+                    _state.value = _state.value?.copy(stage = Stage.PLAYING, playing = true)
+                    pollJob = scope.launch { poll(gen) }
+                }
             } catch (e: UnsupportedOperationException) {
-                if (gen == generation) { teardown(false); _state.value = null; say(R.string.toast_unsupported) }
+                onMain(gen) { teardown(false); _state.value = null; say(R.string.toast_unsupported) }
             } catch (e: Exception) {
-                if (gen == generation) {
+                if (a.cancelled) return@launch
+                onMain(gen) {
                     teardown(false)
                     _state.value = null
                     say(R.string.toast_play_failed, tv.name, e.message ?: e.javaClass.simpleName)
@@ -136,10 +147,16 @@ class PlaybackController(
         }
     }
 
+    /** Runs [block] on the main thread if [gen] is still current; returns whether it ran. */
+    private suspend fun onMain(gen: Int, block: () -> Unit): Boolean = withContext(Dispatchers.Main) {
+        if (gen != generation) false else { block(); true }
+    }
+
     private suspend fun poll(gen: Int) {
         var seenMedia = false
         var missing = 0
         var tick = 0
+        var waited = 0
         while (scope.isActive && gen == generation) {
             delay(1000)
             val r = receiver ?: return
@@ -161,6 +178,9 @@ class PlaybackController(
                     withContext(Dispatchers.IO) { s.pruneIfLow(info.position) }
                 }
             } else if (seenMedia && ++missing >= 3) {
+                return finish(gen, cur)
+            } else if (!seenMedia && ++waited >= 45) {
+                // The TV never loaded the video and said nothing about why.
                 return finish(gen, cur)
             }
         }
@@ -193,7 +213,7 @@ class PlaybackController(
         val r = receiver ?: return
         val target = filmSec.coerceIn(0.0, (cur.durationSec - 5).coerceAtLeast(0.0))
         val (until, complete) = s.produced()
-        if (s.isHls && (target < s.offsetSec || (!complete && target > until - 15))) {
+        if (s.isHls && (target < s.earliestSec || (!complete && target > until - 15))) {
             // Outside what is remuxed so far: restart the stream at the new point.
             play(cur.item, cur.tv, cur.subtitle, cur.subtitleOptions, target)
             return
@@ -225,11 +245,12 @@ class PlaybackController(
     private fun teardown(saveProgress: Boolean) {
         val cur = _state.value
         if (saveProgress && cur != null && cur.stage == Stage.PLAYING) progress.save(cur.item.id, cur.positionSec, cur.durationSec)
-        startJob?.cancel(); startJob = null
+        val a = attempt; attempt = null
+        a?.cancelled = true
         pollJob?.cancel(); pollJob = null
-        val r = receiver; receiver = null
-        val s = session; session = null
-        scope.launch(airplay) { runCatching { r?.stop() } ; s?.close() }
+        receiver = null
+        session = null
+        if (a != null) scope.launch(airplay) { a.release() }
         if (cur != null && _state.value == cur) disconnectLater()
     }
 
@@ -262,6 +283,21 @@ class PlaybackController(
                 mediaController?.let { f -> runCatching { MediaController.releaseFuture(f) } }
                 mediaController = null
             }
+        }
+    }
+
+    /**
+     * One press of play. The worker sets a field and then checks [cancelled]; teardown sets
+     * [cancelled] and then releases the fields, so one of them always cleans up.
+     */
+    private class Attempt {
+        @Volatile var cancelled = false
+        @Volatile var session: StreamSession? = null
+        @Volatile var receiver: AirPlayPlayback? = null
+
+        fun release() {
+            runCatching { receiver?.stop() }
+            runCatching { session?.close() }
         }
     }
 }

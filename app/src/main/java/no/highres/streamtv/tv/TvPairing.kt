@@ -10,14 +10,18 @@ import no.highres.streamtv.core.airplay.AirPlayReceiver
 
 /** One-time PIN pairing with an Apple TV. [begin] makes the TV show a code; [finish] sends it. */
 class TvPairing(val tv: AirPlayReceiver) {
-    private var connection: AirPlayConnection? = null
-    private var setup: AirPlayPairing.PairSetup? = null
+    @Volatile private var connection: AirPlayConnection? = null
+    @Volatile private var setup: AirPlayPairing.PairSetup? = null
+    @Volatile private var closed = false
 
     suspend fun begin() = withContext(Dispatchers.IO) {
         close()
+        closed = false
         val (conn, s) = AirPlayPlayback.beginPairing(tv.host, tv.port)
         connection = conn
         setup = s
+        // The sheet may have been closed while the TV was still answering.
+        if (closed) close()
     }
 
     /** Throws AirPlayException (WRONG_PIN etc.) on failure. */
@@ -27,6 +31,7 @@ class TvPairing(val tv: AirPlayReceiver) {
     }
 
     fun close() {
+        closed = true
         connection?.close()
         connection = null
         setup = null

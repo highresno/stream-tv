@@ -1,6 +1,7 @@
 package no.highres.streamtv.playback
 
 import com.arthenica.ffmpegkit.FFmpegKit
+import com.arthenica.ffmpegkit.ReturnCode
 import no.highres.streamtv.core.library.SubtitleFile
 import no.highres.streamtv.core.stream.FfmpegArgs
 import no.highres.streamtv.core.stream.SubtitleStream
@@ -40,15 +41,24 @@ class SubtitleLoader(private val cacheDir: File) {
         is SubtitleTrack.Embedded -> Subtitles.parse(extract(videoPath, track.stream.index).readText())
     }
 
+    private val locks = java.util.concurrent.ConcurrentHashMap<String, Any>()
+
+    /** Extracts once per file and stream; a second caller waits for the first. */
     fun extract(videoPath: String, index: Int): File {
         val src = File(videoPath)
         val out = File(cacheDir, "subs-${(videoPath + src.length() + src.lastModified()).hashCode()}-$index.vtt")
-        if (out.isFile && out.length() > 0) return out
-        cacheDir.mkdirs()
-        val tmp = File(out.path + ".tmp")
-        FFmpegKit.executeWithArguments(FfmpegArgs.extractSubtitle(videoPath, index, tmp.path).toTypedArray())
-        if (!tmp.isFile) error("subtitle extraction failed")
-        tmp.renameTo(out)
-        return out
+        synchronized(locks.getOrPut(out.path) { Any() }) {
+            if (out.isFile && out.length() > 0) return out
+            cacheDir.mkdirs()
+            val tmp = File.createTempFile("subs", ".vtt", cacheDir)
+            try {
+                val session = FFmpegKit.executeWithArguments(FfmpegArgs.extractSubtitle(videoPath, index, tmp.path).toTypedArray())
+                if (!ReturnCode.isSuccess(session.returnCode) || tmp.length() == 0L) error("subtitle extraction failed")
+                if (!tmp.renameTo(out)) error("could not save subtitles")
+                return out
+            } finally {
+                tmp.delete()
+            }
+        }
     }
 }

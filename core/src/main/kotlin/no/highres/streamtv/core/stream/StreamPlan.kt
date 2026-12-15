@@ -31,7 +31,8 @@ data class StreamPlan(
             val containerOk = info.container.split(',').any { it in directContainers }
             val mode = when {
                 action != AudioAction.COPY -> DeliveryMode.REMUX_AUDIO
-                containerOk && !needsSubtitles -> DeliveryMode.DIRECT
+                // Apple TV only plays HEVC tagged hvc1; remuxing retags hev1 files.
+                containerOk && !needsSubtitles && (!hevc || v.tag == "hvc1") -> DeliveryMode.DIRECT
                 else -> DeliveryMode.REMUX
             }
             return StreamPlan(mode, v.index, audio?.index, action, hevc)

@@ -31,7 +31,8 @@ object MediaProbe {
             when (s.type) {
                 "video" -> if (video == null && disp?.optInt("attached_pic") != 1) {
                     val pix = props.optString("pix_fmt")
-                    video = VideoStream(index, codec, s.width?.toInt() ?: 0, s.height?.toInt() ?: 0, pix.contains("10"))
+                    val tag = props.optString("codec_tag_string").lowercase()
+                    video = VideoStream(index, codec, s.width?.toInt() ?: 0, s.height?.toInt() ?: 0, pix.contains("10"), tag)
                 }
                 "audio" -> audio += AudioStream(index, codec, props.optInt("channels", 2), lang, disp?.optInt("default") == 1)
                 "subtitle" -> subs += SubtitleStream(
@@ -40,15 +41,19 @@ object MediaProbe {
                 )
             }
         }
-        val info = MediaInfo(mi.format ?: "", mi.duration?.toDoubleOrNull() ?: 0.0, video, audio, subs)
+        val start = mi.startTime?.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0 } ?: 0.0
+        val info = MediaInfo(mi.format ?: "", mi.duration?.toDoubleOrNull() ?: 0.0, video, audio, subs, start)
         cache[key] = info
         return info
     }
 
-    /** The keyframe at or before [sec], or null. */
-    fun keyframeAtOrBefore(path: String, sec: Double): Double? {
+    /**
+     * The keyframe at or before film time [sec], or null. ffprobe works in absolute timestamps,
+     * so the file's [startSec] is added before probing and taken off the answer.
+     */
+    fun keyframeAtOrBefore(path: String, sec: Double, startSec: Double): Double? {
         if (sec <= 0.0) return 0.0
-        val session = FFprobeKit.executeWithArguments(FfmpegArgs.keyframeProbe(path, sec).toTypedArray())
-        return FfmpegArgs.parseKeyframe(session.output ?: "")
+        val session = FFprobeKit.executeWithArguments(FfmpegArgs.keyframeProbe(path, sec + startSec).toTypedArray())
+        return FfmpegArgs.parseKeyframe(session.output ?: "")?.let { (it - startSec).coerceAtLeast(0.0) }
     }
 }
