@@ -4,7 +4,7 @@ import android.content.Context
 import no.highres.streamtv.R
 import kotlin.math.roundToInt
 
-/** "1 t 52 min" or "48 min". */
+/** "1 h 52 min" or "48 min". */
 fun Context.hoursMinutes(sec: Double): String {
     val total = (sec / 60).roundToInt().coerceAtLeast(0)
     val h = total / 60

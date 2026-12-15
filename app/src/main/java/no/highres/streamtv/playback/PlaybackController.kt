@@ -262,11 +262,11 @@ class PlaybackController(
 
     fun languageName(code: String?): String? = when (code) {
         null -> null
-        "no" -> "Norsk"
+        "no" -> "Norwegian"
         "en" -> "English"
-        "sv" -> "Svenska"
-        "da" -> "Dansk"
-        else -> java.util.Locale(code).getDisplayLanguage(java.util.Locale("nb")).replaceFirstChar { it.uppercase() }
+        "sv" -> "Swedish"
+        "da" -> "Danish"
+        else -> java.util.Locale(code).getDisplayLanguage(java.util.Locale.ENGLISH).replaceFirstChar { it.uppercase() }
     }
 
     /** Binding a controller starts the media session service, which shows the notification and lock screen controls. */

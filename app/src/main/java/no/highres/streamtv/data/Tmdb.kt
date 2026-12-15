@@ -17,7 +17,7 @@ import java.io.File
 import java.util.concurrent.TimeUnit
 
 /**
- * Looks up posters, Norwegian titles and descriptions on TMDB. Results (also misses) are cached on disk,
+ * Looks up posters, titles and descriptions (English) on TMDB. Results (also misses) are cached on disk,
  * so each title is fetched once. Without a token everything returns null and the app shows plain tiles.
  */
 class Tmdb(context: Context, private val token: String) {
@@ -26,7 +26,7 @@ class Tmdb(context: Context, private val token: String) {
 
     private val http = OkHttpClient.Builder().callTimeout(15, TimeUnit.SECONDS).build()
     private val json = Json { ignoreUnknownKeys = true }
-    private val cacheFile = File(context.filesDir, "tmdb-cache.json")
+    private val cacheFile = File(context.filesDir, "tmdb-cache-en.json")
     private val cache: MutableMap<String, CacheEntry> =
         runCatching { json.decodeFromString<Map<String, CacheEntry>>(cacheFile.readText()).toMutableMap() }.getOrDefault(mutableMapOf())
     private var genres: Map<Int, String>? = null
@@ -50,7 +50,7 @@ class Tmdb(context: Context, private val token: String) {
         if (genres == null) {
             val map = HashMap<Int, String>()
             for (kind in listOf("movie", "tv")) {
-                get("/genre/$kind/list", mapOf("language" to "nb-NO"))?.get("genres")?.jsonArray?.forEach {
+                get("/genre/$kind/list", mapOf("language" to "en-US"))?.get("genres")?.jsonArray?.forEach {
                     val o = it.jsonObject
                     map[o["id"]!!.jsonPrimitive.int] = o["name"]!!.jsonPrimitive.content.replaceFirstChar { c -> c.uppercase() }
                 }
@@ -71,7 +71,7 @@ class Tmdb(context: Context, private val token: String) {
             if (withYear && year != null) p[if (tv) "first_air_date_year" else "year"] = year.toString()
             return get(if (tv) "/search/tv" else "/search/movie", p)?.get("results")?.jsonArray?.firstOrNull()?.jsonObject
         }
-        val hit = search("nb-NO", true) ?: (if (year != null) search("nb-NO", false) else null)
+        val hit = search("en-US", true) ?: (if (year != null) search("en-US", false) else null)
         val artwork = hit?.let { o ->
             val id = o["id"]!!.jsonPrimitive.int
             var overview = o["overview"]?.jsonPrimitive?.content.orEmpty()
@@ -99,7 +99,7 @@ class Tmdb(context: Context, private val token: String) {
         if (!enabled) return emptyMap()
         val key = "season|$showId|$season"
         cache[key]?.let { return it.episodes.mapKeys { e -> e.key.toInt() } }
-        val names = get("/tv/$showId/season/$season", mapOf("language" to "nb-NO"))?.get("episodes")?.jsonArray?.mapNotNull {
+        val names = get("/tv/$showId/season/$season", mapOf("language" to "en-US"))?.get("episodes")?.jsonArray?.mapNotNull {
             val o = it.jsonObject
             val n = o["episode_number"]?.jsonPrimitive?.intOrNull ?: return@mapNotNull null
             n.toString() to (o["name"]?.jsonPrimitive?.content ?: return@mapNotNull null)

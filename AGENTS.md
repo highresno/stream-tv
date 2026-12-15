@@ -1,7 +1,7 @@
 # Stream TV
 
 Android app for personal use: plays video files from the phone on an Apple TV over AirPlay 2.
-UI text in Norwegian (app/src/main/res/values/strings.xml). Talk to the owner in Norwegian.
+UI text in English (app/src/main/res/values/strings.xml). Talk to the owner in Norwegian.
 
 ## Commands
 - Check (must pass before you finish): `./gradlew :core:test :app:assembleRelease`
