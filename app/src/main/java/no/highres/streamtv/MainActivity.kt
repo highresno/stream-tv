@@ -1,7 +1,13 @@
 package no.highres.streamtv
 
 import android.Manifest
+import android.app.PictureInPictureParams
 import android.content.Intent
+import android.content.res.Configuration
+import android.util.Rational
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
+import no.highres.streamtv.playback.PhoneState
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -23,6 +29,7 @@ import no.highres.streamtv.update.UpdatedReceiver
 class MainActivity : ComponentActivity() {
     private val vm: MainViewModel by viewModels()
     private val hasAccess = mutableStateOf(false)
+    private val inPip = mutableStateOf(false)
 
     private val pickSubtitle = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let { vm.addPickedSubtitle(it) }
@@ -34,11 +41,13 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             StreamTheme {
-                App(vm, hasAccess.value, onGrantAccess = ::requestAccess, onPickSubtitle = {
+                App(vm, hasAccess.value, inPip.value, onGrantAccess = ::requestAccess, onPickSubtitle = {
                     pickSubtitle.launch(arrayOf("application/x-subrip", "text/vtt", "text/plain", "application/octet-stream", "*/*"))
                 })
             }
         }
+        if (savedInstanceState == null) handleOpenWith(intent)
+        lifecycleScope.launch { vm.phone.collect { updatePipParams(it) } }
         if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             askPermission.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS))
         }
@@ -55,7 +64,46 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         vm.stopDiscovery()
         (application as StreamTvApp).updater.stopPolling()
+        // Entering picture-in-picture only pauses the activity; stopping means the app (or the PiP window) went away.
+        vm.pausePhone()
         super.onStop()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleOpenWith(intent)
+    }
+
+    /** "Open with" from a file manager or another app. */
+    private fun handleOpenWith(intent: Intent?) {
+        if (intent?.action != Intent.ACTION_VIEW) return
+        intent.data?.let { vm.openExternal(it) }
+    }
+
+    // Picture-in-picture: the phone player shrinks to a window when the user leaves the app.
+    private fun pipParams(st: PhoneState?): PictureInPictureParams {
+        val aspect = (st?.aspect ?: 16f / 9f).coerceIn(1f / 2.39f, 2.39f)
+        val b = PictureInPictureParams.Builder().setAspectRatio(Rational((aspect * 1000).toInt(), 1000))
+        if (Build.VERSION.SDK_INT >= 31) b.setAutoEnterEnabled(st?.playing == true).setSeamlessResizeEnabled(true)
+        return b.build()
+    }
+
+    private fun updatePipParams(st: PhoneState?) {
+        if (!packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) return
+        runCatching { setPictureInPictureParams(pipParams(st)) }
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        val st = vm.phone.value
+        if (Build.VERSION.SDK_INT < 31 && st?.playing == true && packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
+            runCatching { enterPictureInPictureMode(pipParams(st)) }
+        }
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        inPip.value = isInPictureInPictureMode
     }
 
     private fun checkAccess() {

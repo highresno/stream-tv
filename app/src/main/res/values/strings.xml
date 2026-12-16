@@ -49,11 +49,15 @@
     <string name="mode_remux">Repackaged</string>
     <string name="mode_remux_audio">Audio converted</string>
     <string name="mode_unsupported">Format not supported</string>
+    <string name="mode_phone">Plays on this phone</string>
     <string name="mode_checking">Checking file …</string>
     <string name="unknown_title">Unknown</string>
 
     <!-- TV picker and pairing -->
     <string name="pick_tv">Choose TV</string>
+    <string name="pick_target">Where to play</string>
+    <string name="this_phone">This phone</string>
+    <string name="kind_phone">Built-in player</string>
     <string name="pick_tv_hint">The phone and the TV must be on the same Wi-Fi.</string>
     <string name="searching_tvs">Looking for TVs …</string>
     <string name="kind_airplay">Apple TV · AirPlay</string>
@@ -90,6 +94,20 @@
     <string name="toast_ended">Finished: %1$s</string>
     <string name="toast_no_wifi">Connect the phone to Wi-Fi first.</string>
     <string name="toast_subtitle_failed">Couldn\'t read the subtitle file.</string>
+
+    <!-- Phone player -->
+    <string name="continue_on_tv">Continue on TV</string>
+    <string name="player_menu">Subtitles and audio</string>
+    <string name="audio">Audio</string>
+    <string name="subtitle_size">Text size</string>
+    <string name="size_small">Small</string>
+    <string name="size_medium">Medium</string>
+    <string name="size_large">Large</string>
+    <string name="track_number">Track %1$d</string>
+    <string name="toast_phone_failed">Couldn\'t play this file on the phone (%1$s)</string>
+    <string name="up_next">Next episode in %1$d s</string>
+    <string name="up_next_play">Play now</string>
+    <string name="up_next_cancel">Cancel</string>
 
     <!-- Durations -->
     <string name="dur_hm">%1$d h %2$d min</string>

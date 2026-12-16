@@ -61,6 +61,7 @@ fun LibraryScreen(
     library: Library,
     progress: Map<String, Progress>,
     tvLabel: String?,
+    onPhone: Boolean,
     tvReady: Boolean,
     nextEpisode: (Show) -> Episode?,
     onTv: () -> Unit,
@@ -80,7 +81,7 @@ fun LibraryScreen(
         verticalArrangement = Arrangement.spacedBy(Space.s4),
     ) {
         item(span = { GridItemSpan(3) }) {
-            Header(tvLabel ?: stringResource(R.string.pick_tv), tvReady, onTv, onRefresh, corner)
+            Header(tvLabel ?: stringResource(R.string.pick_tv), onPhone, tvReady, onTv, onRefresh, corner)
         }
         if (continueItems.isNotEmpty()) {
             item(span = { GridItemSpan(3) }) {
@@ -128,7 +129,7 @@ private fun continueWatching(library: Library, progress: Map<String, Progress>):
 }
 
 @Composable
-private fun Header(tvLabel: String, tvReady: Boolean, onTv: () -> Unit, onRefresh: () -> Unit, corner: @Composable () -> Unit) {
+private fun Header(tvLabel: String, onPhone: Boolean, tvReady: Boolean, onTv: () -> Unit, onRefresh: () -> Unit, corner: @Composable () -> Unit) {
     val c = Theme.colors
     Row(
         Modifier.fillMaxWidth().padding(top = Space.s2, bottom = Space.s3),
@@ -144,7 +145,7 @@ private fun Header(tvLabel: String, tvReady: Boolean, onTv: () -> Unit, onRefres
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Space.s2),
         ) {
-            Icon(Icons.Tv, null, Modifier.size(18.dp), tint = c.text)
+            Icon(if (onPhone) Icons.Phone else Icons.Tv, null, Modifier.size(18.dp), tint = c.text)
             Text(tvLabel, style = Type.bodyStrong, color = c.text, maxLines = 1)
             Box(Modifier.size(8.dp).clip(CircleShape).background(if (tvReady) c.success else c.control))
         }

@@ -74,6 +74,9 @@ class PlaybackController(
     val state: StateFlow<NowPlaying?> = _state
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val messages: SharedFlow<String> = _messages
+    private val _finished = MutableSharedFlow<NowPlaying>(extraBufferCapacity = 1)
+    /** Playback on the TV that ran to the end (not stopped by the user). */
+    val finished: SharedFlow<NowPlaying> = _finished
 
     private var session: StreamSession? = null
     private var receiver: AirPlayPlayback? = null
@@ -195,6 +198,7 @@ class PlaybackController(
         teardown(false)
         _state.value = null
         say(if (nearEnd) R.string.toast_ended else R.string.toast_stopped, cur.item.file.name.title)
+        if (nearEnd) _finished.tryEmit(cur)
     }
 
     fun setPlaying(play: Boolean) {
@@ -258,15 +262,6 @@ class PlaybackController(
         is SubtitleTrack.External -> languageName(track.language) ?: track.file.fileName.substringBeforeLast('.')
         is SubtitleTrack.Embedded -> track.stream.title ?: languageName(track.language) ?: context.getString(R.string.subtitle_embedded)
         is SubtitleTrack.Picked -> track.name.substringBeforeLast('.')
-    }
-
-    fun languageName(code: String?): String? = when (code) {
-        null -> null
-        "no" -> "Norwegian"
-        "en" -> "English"
-        "sv" -> "Swedish"
-        "da" -> "Danish"
-        else -> java.util.Locale(code).getDisplayLanguage(java.util.Locale.ENGLISH).replaceFirstChar { it.uppercase() }
     }
 
     /** Binding a controller starts the media session service, which shows the notification and lock screen controls. */

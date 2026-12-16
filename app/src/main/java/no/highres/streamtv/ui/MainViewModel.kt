@@ -20,7 +20,9 @@ import no.highres.streamtv.core.stream.DeliveryMode
 import no.highres.streamtv.data.Episode
 import no.highres.streamtv.data.Playable
 import no.highres.streamtv.data.Show
+import no.highres.streamtv.data.SubtitleSize
 import no.highres.streamtv.playback.FileDescription
+import no.highres.streamtv.playback.PhoneVideo
 import no.highres.streamtv.playback.SubtitleTrack
 import no.highres.streamtv.tv.TvPairing
 import java.io.File
@@ -42,6 +44,9 @@ data class FilmSheet(
     val selected: SubtitleTrack? get() = tracks.firstOrNull { it.key == subtitleKey }
 }
 
+/** Countdown to the next episode; [onTv] says where it will play. */
+data class UpNext(val episode: Episode, val secondsLeft: Int, val onTv: Boolean)
+
 enum class PairPhase { REQUESTING, ENTERING, CHECKING, DONE, FAILED }
 
 data class PairState(val tv: AirPlayReceiver, val pin: String = "", val phase: PairPhase = PairPhase.REQUESTING, val message: String? = null)
@@ -53,6 +58,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val tvs = graph.discovery.tvs
     val nowPlaying = graph.playback.state
     val updater = graph.updater
+    val phone = graph.phone.state
+    val phonePlayer = graph.phone.player
 
     private val _screen = MutableStateFlow<Screen>(Screen.Library)
     val screen: StateFlow<Screen> = _screen
@@ -69,13 +76,32 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _selectedTvId = MutableStateFlow(graph.settings.selectedTvId)
     val selectedTvId: StateFlow<String?> = _selectedTvId
     val selectedTvName: String? get() = graph.settings.selectedTvName
+    private val _upNext = MutableStateFlow<UpNext?>(null)
+    val upNext: StateFlow<UpNext?> = _upNext
+    private val _subtitleSize = MutableStateFlow(graph.settings.subtitleSize)
+    val subtitleSize: StateFlow<SubtitleSize> = _subtitleSize
 
     private var pendingPlay = false
+    /** The TV sheet was opened from the phone player to continue there. */
+    private var pendingHandoff = false
+    /** Subtitle tracks of what the phone is playing, so the TV can take over with the same one. */
+    private var phoneOptions: List<SubtitleTrack> = emptyList()
+    private var upNextJob: Job? = null
     private var pairing: TvPairing? = null
     private var toastJob: Job? = null
 
     init {
         viewModelScope.launch { graph.playback.messages.collect { say(it) } }
+        viewModelScope.launch { graph.phone.messages.collect { say(it) } }
+        viewModelScope.launch { graph.playback.finished.collect { (it.item as? Episode)?.let { ep -> offerNext(ep, onTv = true) } } }
+        viewModelScope.launch {
+            var wasEnded = false
+            phone.collect { st ->
+                val ended = st?.ended == true
+                if (ended && !wasEnded) (st?.video?.item as? Episode)?.let { offerNext(it, onTv = false) }
+                wasEnded = ended
+            }
+        }
         viewModelScope.launch {
             var wasPlaying = false
             nowPlaying.collect { np -> if (np == null && wasPlaying) _playerOpen.value = false; wasPlaying = np != null }
@@ -111,14 +137,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val d = graph.playback.describe(item.file)
             val cur = _film.value ?: return@launch
             if (cur.item.id != item.id) return@launch
-            // Default: best text subtitle (Norwegian first); the user can turn it off.
-            val best = d.subtitles.sortedBy { no.highres.streamtv.core.library.SubtitleFiles.rank(it.language) }.firstOrNull()
-            _film.value = cur.copy(description = d, subtitleKey = if (cur.userChoseSubtitle) cur.subtitleKey else best?.key)
+            _film.value = cur.copy(description = d, subtitleKey = if (cur.userChoseSubtitle) cur.subtitleKey else bestSubtitle(d)?.key)
             graph.playback.warmUp(item.file, _film.value?.selected)
         }
     }
 
     fun closeFilm() { _film.value = null }
+
+    /** Default subtitle: best text subtitle (Norwegian first); the user can turn it off. */
+    private fun bestSubtitle(d: FileDescription): SubtitleTrack? =
+        d.subtitles.sortedBy { no.highres.streamtv.core.library.SubtitleFiles.rank(it.language) }.firstOrNull()
 
     fun chooseSubtitle(key: String?) {
         val f = _film.value ?: return
@@ -150,8 +178,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun resumePosition(item: Playable): Double = graph.progress[item.id]?.takeIf { it.isStarted }?.positionSec ?: 0.0
 
+    /** Plays the film sheet's item where the header says: the chosen TV, or this phone. */
     fun play(fromStart: Boolean = false) {
         val f = _film.value ?: return
+        if (_selectedTvId.value == null) {
+            _film.value = null
+            playOnPhone(f.item, f.selected, f.tracks, f.description, if (fromStart) 0.0 else resumePosition(f.item))
+            return
+        }
         val d = f.description
         if (d?.plan?.mode == DeliveryMode.UNSUPPORTED || d?.info?.video == null && d != null) { say(str(R.string.toast_unsupported)); return }
         val tv = selectedTv()
@@ -167,9 +201,105 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _playerOpen.value = true
     }
 
+    // Phone player
+    private fun playOnPhone(item: Playable, subtitle: SubtitleTrack?, tracks: List<SubtitleTrack>, d: FileDescription?, startSec: Double) {
+        cancelUpNext()
+        phoneOptions = tracks
+        val video = PhoneVideo(item.id, Uri.fromFile(File(item.file.path)), item.file.name.title, item)
+        graph.phone.open(video, subtitle, tracks, d?.info?.subtitles ?: emptyList(), startSec)
+    }
+
+    /** A video opened from another app ("Open with"). Remembers its position but stays out of the library. */
+    fun openExternal(uri: Uri) {
+        viewModelScope.launch {
+            val libraryItem = uri.takeIf { it.scheme == "file" }?.path?.let { library.value.find(it) }
+            if (libraryItem != null) {
+                val d = graph.playback.describe(libraryItem.file)
+                playOnPhone(libraryItem, bestSubtitle(d), d.subtitles, d, resumePosition(libraryItem))
+                return@launch
+            }
+            val name = withContext(Dispatchers.IO) {
+                runCatching {
+                    getApplication<Application>().contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                        if (c.moveToFirst()) c.getString(0) else null
+                    }
+                }.getOrNull()
+            } ?: uri.lastPathSegment?.substringAfterLast('/') ?: str(R.string.unknown_title)
+            val key = uri.toString()
+            val start = graph.progress[key]?.takeIf { it.isStarted }?.positionSec ?: 0.0
+            cancelUpNext()
+            phoneOptions = emptyList()
+            graph.phone.open(PhoneVideo(key, uri, name.substringBeforeLast('.'), null), null, emptyList(), emptyList(), start, keepFileDefaultSubtitle = true)
+        }
+    }
+
+    fun closePhone() { cancelUpNext(); graph.phone.close() }
+    fun togglePhone() = graph.phone.togglePlay()
+    fun pausePhone() = graph.phone.pause()
+    fun skipPhone(sec: Double) = graph.phone.skip(sec)
+    fun seekPhone(sec: Double) = graph.phone.seekTo(sec)
+    fun phoneSubtitle(id: String?) = graph.phone.selectSubtitle(id)
+    fun phoneAudio(id: String) = graph.phone.selectAudio(id)
+    fun setSubtitleSize(size: SubtitleSize) { graph.settings.subtitleSize = size; _subtitleSize.value = size }
+
+    /** "Continue on TV": the chosen TV takes over from the same second, else the TV sheet opens. */
+    fun continueOnTv() {
+        val tv = selectedTv()
+        if (tv != null && isPaired(tv)) { handoff(tv); return }
+        pendingPlay = false
+        pendingHandoff = true
+        _tvSheet.value = true
+    }
+
+    private fun handoff(tv: AirPlayReceiver) {
+        val st = graph.phone.state.value ?: return
+        val item = st.video.item ?: return
+        val subtitle = phoneOptions.firstOrNull { it.key == st.subtitleKey }
+        val options = phoneOptions
+        closePhone()
+        graph.playback.play(item, tv, subtitle, options, st.positionSec)
+        _playerOpen.value = true
+    }
+
+    // Next episode
+    private fun offerNext(after: Episode, onTv: Boolean) {
+        val next = graph.library.episodeAfter(after) ?: return
+        upNextJob?.cancel()
+        upNextJob = viewModelScope.launch {
+            for (s in UP_NEXT_SECONDS downTo 1) { _upNext.value = UpNext(next, s, onTv); delay(1000) }
+            playUpNext()
+        }
+    }
+
+    fun cancelUpNext() { upNextJob?.cancel(); upNextJob = null; _upNext.value = null }
+
+    fun playUpNext() {
+        val u = _upNext.value ?: return
+        cancelUpNext()
+        viewModelScope.launch {
+            val d = graph.playback.describe(u.episode.file)
+            val sub = bestSubtitle(d)
+            if (!u.onTv) { playOnPhone(u.episode, sub, d.subtitles, d, 0.0); return@launch }
+            val tv = selectedTv()?.takeIf { isPaired(it) } ?: return@launch openFilm(u.episode)
+            graph.playback.play(u.episode, tv, sub, d.subtitles, 0.0)
+            _playerOpen.value = true
+        }
+    }
+
     // TV picker and pairing
-    fun openTvSheet() { pendingPlay = false; _tvSheet.value = true }
-    fun closeTvSheet() { _tvSheet.value = false; pendingPlay = false; cancelPairing() }
+    fun openTvSheet() { pendingPlay = false; pendingHandoff = false; _tvSheet.value = true }
+    fun closeTvSheet() { _tvSheet.value = false; pendingPlay = false; pendingHandoff = false; cancelPairing() }
+
+    /** Chooses this phone as the place to play. */
+    fun pickPhone() {
+        graph.settings.selectedTvId = null
+        graph.settings.selectedTvName = null
+        _selectedTvId.value = null
+        _tvSheet.value = false
+        cancelPairing()
+        pendingHandoff = false
+        if (pendingPlay) { pendingPlay = false; play() }
+    }
 
     fun pickTv(tv: AirPlayReceiver) {
         if (!isPaired(tv)) { startPairing(tv); return }
@@ -182,7 +312,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _selectedTvId.value = tv.id
         _tvSheet.value = false
         _pair.value = null
-        if (pendingPlay) { pendingPlay = false; play() } else say(str(R.string.toast_connected, tv.name))
+        when {
+            pendingHandoff -> { pendingHandoff = false; handoff(tv) }
+            pendingPlay -> { pendingPlay = false; play() }
+            else -> say(str(R.string.toast_connected, tv.name))
+        }
     }
 
     private fun startPairing(tv: AirPlayReceiver) {
@@ -241,6 +375,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun cycleSubtitle() = graph.playback.cycleSubtitle()
     fun stop() = graph.playback.stop()
     fun subtitleLabel(track: SubtitleTrack) = graph.playback.subtitleLabel(track)
+
+    private companion object { const val UP_NEXT_SECONDS = 10 }
 
     override fun onCleared() {
         pairing?.close()

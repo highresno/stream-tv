@@ -47,6 +47,12 @@ class LibraryRepository(context: Context, private val tmdb: Tmdb, private val pr
         return Library(movies, shows, loading = false)
     }
 
+    /** The episode after [episode] in the same show, across seasons, or null at the end. */
+    fun episodeAfter(episode: Episode): Episode? {
+        val eps = episode.show.episodes
+        return eps.getOrNull(eps.indexOf(episode) + 1)
+    }
+
     /** The episode to continue: the last one watched if unfinished, else the one after it. */
     fun nextEpisode(show: Show): Episode? {
         val eps = show.episodes

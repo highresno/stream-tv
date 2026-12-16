@@ -5,6 +5,7 @@ import no.highres.streamtv.data.LibraryRepository
 import no.highres.streamtv.data.Settings
 import no.highres.streamtv.data.Tmdb
 import no.highres.streamtv.data.WatchProgress
+import no.highres.streamtv.playback.PhonePlayer
 import no.highres.streamtv.playback.PlaybackController
 import no.highres.streamtv.tv.TvDiscovery
 import no.highres.streamtv.update.ChannelDataProvider
@@ -20,6 +21,7 @@ class StreamTvApp : Application() {
     lateinit var discovery: TvDiscovery private set
     lateinit var playback: PlaybackController private set
     lateinit var updater: Updater private set
+    lateinit var phone: PhonePlayer private set
 
     override fun onCreate() {
         super.onCreate()
@@ -31,7 +33,12 @@ class StreamTvApp : Application() {
         library = LibraryRepository(this, tmdb, progress)
         discovery = TvDiscovery(this)
         playback = PlaybackController(this, settings, progress)
-        updater = Updater(this, isPlaying = { playback.state.value != null }, stopPlayback = playback::stop)
+        phone = PhonePlayer(this, progress)
+        updater = Updater(
+            this,
+            isPlaying = { playback.state.value != null || phone.state.value != null },
+            stopPlayback = { playback.stop(); phone.close() },
+        )
         updater.onAppStart()
     }
 
