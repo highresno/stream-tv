@@ -36,6 +36,9 @@ import no.highres.streamtv.data.Episode
 import no.highres.streamtv.data.Movie
 import no.highres.streamtv.playback.SubtitleTrack
 import no.highres.streamtv.ui.FilmSheet
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import no.highres.streamtv.ui.components.SecondaryButton
 import no.highres.streamtv.ui.PairPhase
 import no.highres.streamtv.ui.PairState
 import no.highres.streamtv.ui.clock
@@ -253,8 +256,9 @@ private fun TargetRow(icon: androidx.compose.ui.graphics.vector.ImageVector, nam
 }
 
 @Composable
-fun PairSheetContent(state: PairState, onKey: (String) -> Unit, onRetry: () -> Unit) {
+fun PairSheetContent(state: PairState, onKey: (String) -> Unit, onRetry: () -> Unit, onCopied: () -> Unit) {
     val c = Theme.colors
+    val clipboard = LocalClipboardManager.current
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.s1), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(stringResource(R.string.pair_title), style = Type.title, color = c.text, textAlign = TextAlign.Center)
         val body = when (state.phase) {
@@ -282,7 +286,12 @@ fun PairSheetContent(state: PairState, onKey: (String) -> Unit, onRetry: () -> U
         }
     }
     if (state.phase == PairPhase.FAILED) {
-        PrimaryButton(stringResource(R.string.retry), onRetry)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.s3)) {
+            state.details?.let { details ->
+                SecondaryButton(stringResource(R.string.pair_copy_details), null, { clipboard.setText(AnnotatedString(details)); onCopied() }, Modifier.weight(1f))
+            }
+            PrimaryButton(stringResource(R.string.retry), onRetry, Modifier.weight(1f))
+        }
         return
     }
     val keys = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "del")
