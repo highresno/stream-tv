@@ -38,7 +38,7 @@ object OnlineSubtitles {
     fun searchParams(hash: String?, title: String, year: Int?, season: Int?, episode: Int?): List<Pair<String, String>> {
         val p = ArrayList<Pair<String, String>>()
         if (episode != null) p += "episode_number" to episode.toString()
-        p += "languages" to LANGUAGES.joinToString(",")
+        p += "languages" to LANGUAGES.sorted().joinToString(",")
         if (hash != null) p += "moviehash" to hash
         p += "query" to title.lowercase().trim()
         if (season != null) p += "season_number" to season.toString()

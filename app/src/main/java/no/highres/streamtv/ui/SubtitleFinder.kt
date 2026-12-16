@@ -93,7 +93,10 @@ class SubtitleFinder(
                 }
                 .onFailure { e ->
                     val reset = (e as? OnlineSubtitleException)?.takeIf { it.reason == OnlineSubtitleException.Reason.QUOTA }?.detail
-                    _state.value = _state.value?.copy(downloadingId = null, problem = problemOf(e), quotaReset = reset)
+                    val problem = problemOf(e)
+                    // A saved password that stopped working: ask again instead of failing quietly.
+                    val again = if (problem == FindProblem.BAD_LOGIN) sub else null
+                    _state.value = _state.value?.copy(downloadingId = null, problem = problem, quotaReset = reset, needsSignIn = again)
                 }
         }
     }
