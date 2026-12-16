@@ -50,6 +50,7 @@ jobs:
       - name: Test core and build APK
         env:
           TMDB_TOKEN: ${{ secrets.TMDB_TOKEN }}
+          OPENSUBTITLES_API_KEY: ${{ secrets.OPENSUBTITLES_API_KEY }}
           SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
         run: ./gradlew --no-daemon :core:test :app:assembleRelease
 

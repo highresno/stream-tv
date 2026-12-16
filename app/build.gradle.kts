@@ -8,6 +8,7 @@ plugins {
 }
 
 val tmdbToken: String = (System.getenv("TMDB_TOKEN") ?: providers.gradleProperty("tmdbToken").orNull ?: "").trim()
+val openSubtitlesKey: String = (System.getenv("OPENSUBTITLES_API_KEY") ?: providers.gradleProperty("openSubtitlesKey").orNull ?: "").trim()
 val keystorePath: String? = System.getenv("SIGNING_KEYSTORE_PATH")
 // Update channel: builds from main are Stable, everything else is Experimental (a separate app next to Stable).
 val updateChannel: String = System.getenv("UPDATE_CHANNEL") ?: "experimental"
@@ -24,6 +25,7 @@ android {
         versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
         versionName = "0.1." + (System.getenv("GITHUB_RUN_NUMBER") ?: "0")
         buildConfigField("String", "TMDB_TOKEN", "\"$tmdbToken\"")
+        buildConfigField("String", "OPENSUBTITLES_API_KEY", quoted(openSubtitlesKey))
         buildConfigField("String", "CHANNEL", quoted(updateChannel))
         buildConfigField("String", "GIT_SHA", quoted(System.getenv("GITHUB_SHA") ?: "local"))
         buildConfigField("String", "GIT_SUBJECT", quoted(System.getenv("GIT_SUBJECT") ?: "Local build"))
@@ -93,6 +95,8 @@ dependencies {
     implementation(libs.media3.session)
     implementation(libs.media3.common)
     implementation(libs.media3.exoplayer)
+    implementation(libs.media3.exoplayer.hls)
+    implementation(libs.media3.exoplayer.dash)
     implementation(libs.media3.ui)
     implementation(libs.media3.ffmpeg.decoder)
 }

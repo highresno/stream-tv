@@ -76,8 +76,11 @@ class MainActivity : ComponentActivity() {
 
     /** "Open with" from a file manager or another app. */
     private fun handleOpenWith(intent: Intent?) {
-        if (intent?.action != Intent.ACTION_VIEW) return
-        intent.data?.let { vm.openExternal(it) }
+        when (intent?.action) {
+            Intent.ACTION_VIEW -> intent.data?.let { vm.openExternal(it) }
+            // A link shared from a browser or chat ("Share → Stream TV").
+            Intent.ACTION_SEND -> intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.let { vm.playLink(it) }
+        }
     }
 
     // Picture-in-picture: the phone player shrinks to a window when the user leaves the app.

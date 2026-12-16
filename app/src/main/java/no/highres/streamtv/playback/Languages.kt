@@ -15,3 +15,8 @@ fun languageName(code: String?): String? {
         else -> Locale.forLanguageTag(c).getDisplayLanguage(Locale.ENGLISH).takeIf { it.isNotBlank() && it != c }?.replaceFirstChar { it.uppercase() }
     }
 }
+
+/** Menu label for a subtitle downloaded from OpenSubtitles: language and release name. */
+fun downloadedLabel(context: android.content.Context, track: SubtitleTrack.Downloaded): String =
+    listOfNotNull(languageName(track.language), track.release.takeIf { it.isNotBlank() }).joinToString(" · ")
+        .ifEmpty { context.getString(no.highres.streamtv.R.string.subtitle_downloaded) }
