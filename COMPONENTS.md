@@ -15,3 +15,6 @@ The standard shared component for each UI concept. Check here before building; a
 | Back 10 / play-pause / forward 10 | `TransportRow` | ui/screens/PlayerScreen.kt (TV remote and phone player) |
 | Next episode countdown | `UpNextCard` | ui/components/UpNextCard.kt |
 | Poster / artwork | `Artwork` | ui/components/Poster.kt |
+| Action row in a list (icon + accent text) | `ActionRow` | ui/screens/Sheets.kt |
+| Subtitle timing controls | `SyncPanel` | ui/components/SyncPanel.kt (phone player overlay and TV remote sheet) |
+| Text input | `Field` (private) | ui/screens/OnlineSheets.kt; move to components when a second screen needs it |

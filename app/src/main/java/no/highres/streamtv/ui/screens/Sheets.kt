@@ -58,6 +58,7 @@ fun FilmSheetContent(
     subtitleLabel: (SubtitleTrack) -> String,
     onSubtitle: (String?) -> Unit,
     onPickFile: () -> Unit,
+    onFindOnline: () -> Unit,
     onPlay: (fromStart: Boolean) -> Unit,
 ) {
     val c = Theme.colors
@@ -88,6 +89,7 @@ fun FilmSheetContent(
                     is SubtitleTrack.External -> stringResource(R.string.subtitle_found_auto, t.file.fileName)
                     is SubtitleTrack.Embedded -> stringResource(R.string.subtitle_embedded)
                     is SubtitleTrack.Picked -> stringResource(R.string.subtitle_picked)
+                    is SubtitleTrack.Downloaded -> stringResource(R.string.subtitle_online_note)
                 }
                 OptionRow(subtitleLabel(t), note, sheet.subtitleKey == t.key) { onSubtitle(t.key) }
             }
@@ -96,13 +98,8 @@ fun FilmSheetContent(
             }
             val offNote = if (sheet.tracks.isEmpty()) R.string.subtitles_off_note_none else R.string.subtitles_off_note
             OptionRow(stringResource(R.string.subtitles_off), stringResource(offNote), sheet.subtitleKey == null) { onSubtitle(null) }
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = 52.dp).tap(onClick = onPickFile).padding(horizontal = 14.dp, vertical = Space.s2),
-                horizontalArrangement = Arrangement.spacedBy(Space.s3), verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(Icons.FilePlus, null, Modifier.size(20.dp), tint = c.accent)
-                Text(stringResource(R.string.pick_srt), style = Type.bodyStrong, color = c.accent)
-            }
+            ActionRow(Icons.Search, stringResource(R.string.find_online), onFindOnline)
+            ActionRow(Icons.FilePlus, stringResource(R.string.pick_srt), onPickFile, divider = false)
         }
     }
 
@@ -155,6 +152,22 @@ fun FilmSheetContent(
 private fun codecName(codec: String) = when (codec) {
     "h264" -> "H.264"; "hevc" -> "HEVC"; "eac3" -> "E-AC-3"; "ac3" -> "AC-3"; "aac" -> "AAC"; "dts" -> "DTS"; "truehd" -> "TrueHD"
     else -> codec.uppercase()
+}
+
+/** Accent row with an icon that starts an action (pick a file, search online, sync) inside a list. */
+@Composable
+fun ActionRow(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit, divider: Boolean = true) {
+    val c = Theme.colors
+    Column {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 52.dp).tap(onClick = onClick).padding(horizontal = 14.dp, vertical = Space.s2),
+            horizontalArrangement = Arrangement.spacedBy(Space.s3), verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(icon, null, Modifier.size(20.dp), tint = c.accent)
+            Text(label, style = Type.bodyStrong, color = c.accent)
+        }
+        if (divider) HorizontalDivider(color = c.border, thickness = 1.dp)
+    }
 }
 
 /** Radio row with a label and a note; the standard choice row in sheets and menus. */

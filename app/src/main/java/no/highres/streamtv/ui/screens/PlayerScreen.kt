@@ -85,6 +85,8 @@ fun PlayerScreen(
     onSeek: (Double) -> Unit,
     onSubtitle: () -> Unit,
     onStop: () -> Unit,
+    onSync: () -> Unit,
+    onFindOnline: () -> Unit,
 ) {
     val c = Theme.colors
     val d = displayOf(np.item)
@@ -131,9 +133,13 @@ fun PlayerScreen(
         SeekBar(np.positionSec, np.durationSec, np.stage == Stage.PLAYING, onSeek, Modifier.padding(bottom = Space.s5))
         TransportRow(np.playing, onToggle, onSkip, Modifier.padding(bottom = Space.s7))
 
-        Row(horizontalArrangement = Arrangement.spacedBy(Space.s3)) {
+        Row(Modifier.padding(bottom = Space.s3), horizontalArrangement = Arrangement.spacedBy(Space.s3)) {
             SecondaryButton(stringResource(R.string.subtitle_button, subtitleName), Icons.Captions, onSubtitle, Modifier.weight(1f))
             SecondaryButton(stringResource(R.string.stop), Icons.Stop, onStop, Modifier.weight(1f))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(Space.s3)) {
+            if (np.subtitle != null) SecondaryButton(stringResource(R.string.sync_subtitles), Icons.Timing, onSync, Modifier.weight(1f))
+            SecondaryButton(stringResource(R.string.find_online), Icons.Search, onFindOnline, Modifier.weight(1f))
         }
     }
 }

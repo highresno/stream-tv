@@ -23,6 +23,7 @@ import no.highres.streamtv.data.SubtitleSize
 import no.highres.streamtv.playback.PhoneState
 import no.highres.streamtv.playback.TrackChoice
 import no.highres.streamtv.ui.components.tap
+import no.highres.streamtv.ui.theme.Icons
 import no.highres.streamtv.ui.theme.Radius
 import no.highres.streamtv.ui.theme.Space
 import no.highres.streamtv.ui.theme.Theme
@@ -36,10 +37,14 @@ fun PlayerMenuContent(
     onSubtitle: (String?) -> Unit,
     onAudio: (String) -> Unit,
     onSize: (SubtitleSize) -> Unit,
+    onSync: () -> Unit,
+    onFindOnline: () -> Unit,
 ) {
     MenuSection(stringResource(R.string.subtitles)) {
         st.subtitles.forEach { t -> OptionRow(t.label, null, st.subtitleId == t.id) { onSubtitle(t.id) } }
         OptionRow(stringResource(R.string.subtitles_off), null, st.subtitleId == null) { onSubtitle(null) }
+        if (st.subtitleId != null) ActionRow(Icons.Timing, stringResource(R.string.sync_subtitles), onSync)
+        ActionRow(Icons.Search, stringResource(R.string.find_online), onFindOnline, divider = false)
     }
     SizePicker(size, onSize)
     if (st.audio.isNotEmpty()) {

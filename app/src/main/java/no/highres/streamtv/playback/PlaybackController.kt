@@ -26,7 +26,12 @@ import no.highres.streamtv.core.http.MediaServer
 import no.highres.streamtv.core.stream.DeliveryMode
 import no.highres.streamtv.core.stream.MediaInfo
 import no.highres.streamtv.core.stream.StreamPlan
+import no.highres.streamtv.core.subtitle.Cue
+import no.highres.streamtv.core.subtitle.SubtitleSync
+import no.highres.streamtv.data.OnlineSubtitleFiles
 import no.highres.streamtv.data.Playable
+import no.highres.streamtv.data.SubtitleOffsets
+import no.highres.streamtv.data.isLink
 import no.highres.streamtv.data.Settings
 import no.highres.streamtv.data.VideoFile
 import no.highres.streamtv.data.WatchProgress
@@ -51,6 +56,8 @@ data class NowPlaying(
     val playing: Boolean,
     val subtitle: SubtitleTrack?,
     val subtitleOptions: List<SubtitleTrack>,
+    /** Timing offset of [subtitle]; positive shows it later. */
+    val subtitleOffsetMs: Long = 0,
 )
 
 /** Runs playback on the TV and is the single source of truth for what is playing. */
@@ -59,6 +66,8 @@ class PlaybackController(
     private val context: Context,
     private val settings: Settings,
     private val progress: WatchProgress,
+    private val offsets: SubtitleOffsets,
+    private val onlineFiles: OnlineSubtitleFiles,
 ) {
     private val scope = CoroutineScope(
         SupervisorJob() + Dispatchers.Main.immediate +
@@ -84,6 +93,9 @@ class PlaybackController(
     private var attempt: Attempt? = null
     @Volatile private var generation = 0
     private var mediaController: com.google.common.util.concurrent.ListenableFuture<MediaController>? = null
+    private var offsetJob: Job? = null
+    /** When the TV last reported its position (elapsed realtime), to estimate the position between polls. */
+    @Volatile private var positionAt = 0L
 
     private fun say(id: Int, vararg args: Any) { _messages.tryEmit(context.getString(id, *args)) }
 
@@ -92,6 +104,7 @@ class PlaybackController(
         val tracks = ArrayList<SubtitleTrack>()
         file.subtitleFiles.forEach { tracks += SubtitleTrack.External(it) }
         info?.subtitles?.filter { it.isText }?.forEach { tracks += SubtitleTrack.Embedded(it) }
+        tracks += onlineFiles.list(file.path)
         val images = info?.subtitles?.count { !it.isText } ?: 0
         FileDescription(info, info?.let { StreamPlan.choose(it, needsSubtitles = false) }, tracks, images)
     }
@@ -105,10 +118,12 @@ class PlaybackController(
         val gen = ++generation
         val old = _state.value
         teardown(saveProgress = old != null && old.item.id != item.id)
-        _state.value = NowPlaying(item, tv, Stage.PREPARING, startSec, item.file.durationMs / 1000.0, true, subtitle, options)
+        val offset = offsets[item.id, subtitle?.key]
+        _state.value = NowPlaying(item, tv, Stage.PREPARING, startSec, item.file.durationMs / 1000.0, true, subtitle, options, offset)
         connectSessionService()
         val a = Attempt()
         attempt = a
+        if (item.isLink) return playLink(gen, a, item, tv, startSec)
         // Never cancelled: the blocking AirPlay calls cannot be interrupted, so the attempt
         // checks [Attempt.cancelled] instead and hands what it owns to teardown.
         scope.launch(Dispatchers.IO) {
@@ -116,7 +131,7 @@ class PlaybackController(
                 val info = MediaProbe.probe(item.file.path, item.file.sizeBytes) ?: error("could not read file")
                 val plan = StreamPlan.choose(info, needsSubtitles = subtitle != null)
                 if (plan.mode == DeliveryMode.UNSUPPORTED) throw UnsupportedOperationException()
-                val cues = subtitle?.let { runCatching { subtitleLoader.cues(item.file.path, it) }.getOrElse { say(R.string.toast_subtitle_failed); null } }
+                val cues = subtitle?.let { runCatching { SubtitleSync.shift(subtitleLoader.cues(item.file.path, it), offset) }.getOrElse { say(R.string.toast_subtitle_failed); null } }
                 if (a.cancelled) return@launch
                 val sess = StreamSession(server, workRoot, item.file.path, info, plan)
                 a.session = sess
@@ -150,6 +165,31 @@ class PlaybackController(
         }
     }
 
+    /** A web link: the TV fetches the address itself (HLS or MP4), so there is no stream session on the phone. */
+    private fun playLink(gen: Int, a: Attempt, item: Playable, tv: AirPlayReceiver, startSec: Double) {
+        scope.launch(Dispatchers.IO) {
+            try {
+                if (!onMain(gen) { _state.value = _state.value?.copy(stage = Stage.CONNECTING) }) return@launch
+                val creds = settings.credentials(tv.id) ?: throw AirPlayException(AirPlayException.Reason.AUTH_FAILED, "not paired")
+                val r = withContext(airplay) { AirPlayPlayback.start(tv.host, tv.port, creds, startSec) { item.file.path } }
+                a.receiver = r
+                if (a.cancelled) { withContext(airplay) { runCatching { r.stop() } }; return@launch }
+                onMain(gen) {
+                    receiver = r
+                    _state.value = _state.value?.copy(stage = Stage.PLAYING, playing = true)
+                    pollJob = scope.launch { poll(gen) }
+                }
+            } catch (e: Exception) {
+                if (a.cancelled) return@launch
+                onMain(gen) {
+                    teardown(false)
+                    _state.value = null
+                    say(R.string.toast_play_failed, tv.name, e.message ?: e.javaClass.simpleName)
+                }
+            }
+        }
+    }
+
     /** Runs [block] on the main thread if [gen] is still current; returns whether it ran. */
     private suspend fun onMain(gen: Int, block: () -> Unit): Boolean = withContext(Dispatchers.Main) {
         if (gen != generation) false else { block(); true }
@@ -163,7 +203,8 @@ class PlaybackController(
         while (scope.isActive && gen == generation) {
             delay(1000)
             val r = receiver ?: return
-            val s = session ?: return
+            val s = session
+            if (s == null && !(_state.value?.item?.isLink ?: false)) return
             val info = runCatching { withContext(airplay) { r.playbackInfo() } }.getOrNull()
             if (gen != generation) return
             val cur = _state.value ?: return
@@ -174,11 +215,13 @@ class PlaybackController(
             if (info.hasMedia) {
                 seenMedia = true
                 missing = 0
-                val film = s.offsetSec + info.position
-                _state.value = cur.copy(positionSec = film, playing = info.isPlaying)
+                val film = (s?.offsetSec ?: 0.0) + info.position
+                val duration = if (cur.durationSec <= 0 && info.duration > 0 && info.duration.isFinite()) info.duration else cur.durationSec
+                _state.value = cur.copy(positionSec = film, playing = info.isPlaying, durationSec = duration)
+                positionAt = android.os.SystemClock.elapsedRealtime()
                 if (++tick % 5 == 0) {
-                    progress.save(cur.item.id, film, cur.durationSec)
-                    withContext(Dispatchers.IO) { s.pruneIfLow(info.position) }
+                    progress.save(cur.item.id, film, duration)
+                    if (s != null) withContext(Dispatchers.IO) { s.pruneIfLow(info.position) }
                 }
             } else if (seenMedia && ++missing >= 3) {
                 return finish(gen, cur)
@@ -213,9 +256,15 @@ class PlaybackController(
 
     fun seekTo(filmSec: Double) {
         val cur = _state.value ?: return
-        val s = session ?: return
         val r = receiver ?: return
         val target = filmSec.coerceIn(0.0, (cur.durationSec - 5).coerceAtLeast(0.0))
+        val s = session
+        if (s == null) {
+            if (!cur.item.isLink) return
+            _state.value = cur.copy(positionSec = target)
+            scope.launch { runCatching { withContext(airplay) { r.seek(target) } } }
+            return
+        }
         val (until, complete) = s.produced()
         if (s.isHls && (target < s.earliestSec || (!complete && target > until - 15))) {
             // Outside what is remuxed so far: restart the stream at the new point.
@@ -229,6 +278,44 @@ class PlaybackController(
     fun setSubtitle(track: SubtitleTrack?) {
         val cur = _state.value ?: return
         play(cur.item, cur.tv, track, cur.subtitleOptions, cur.positionSec)
+    }
+
+    /** The TV's position now, estimated from the last poll (once a second) while it plays. */
+    fun positionMs(): Long {
+        val cur = _state.value ?: return 0L
+        val since = if (cur.playing && cur.stage == Stage.PLAYING && positionAt > 0) android.os.SystemClock.elapsedRealtime() - positionAt else 0L
+        return (cur.positionSec * 1000).toLong() + since.coerceIn(0L, 2000L)
+    }
+
+    /** Unshifted cues of the subtitle on the TV, for the sync panel; null when there is none. */
+    suspend fun syncCues(): List<Cue>? {
+        val cur = _state.value ?: return null
+        val track = cur.subtitle ?: return null
+        return runCatching { withContext(Dispatchers.IO) { subtitleLoader.cues(cur.item.file.path, track) } }.getOrNull()?.takeIf { it.isNotEmpty() }
+    }
+
+    /**
+     * Saves a new offset for the subtitle on the TV. The TV only reads subtitles when a stream starts,
+     * so the stream restarts at the same second shortly after the last change.
+     */
+    fun setSubtitleOffset(offsetMs: Long) {
+        val cur = _state.value ?: return
+        val track = cur.subtitle ?: return
+        val clamped = SubtitleSync.clamp(offsetMs)
+        offsets.set(cur.item.id, track.key, clamped)
+        _state.value = cur.copy(subtitleOffsetMs = clamped)
+        offsetJob?.cancel()
+        offsetJob = scope.launch {
+            delay(TV_RELOAD_DELAY_MS)
+            val now = _state.value ?: return@launch
+            if (now.item.id == cur.item.id && now.subtitle?.key == track.key) play(now.item, now.tv, now.subtitle, now.subtitleOptions, now.positionSec)
+        }
+    }
+
+    /** Adds a downloaded subtitle to what is playing on the TV and switches to it. */
+    fun addSubtitle(track: SubtitleTrack) {
+        val cur = _state.value ?: return
+        play(cur.item, cur.tv, track, cur.subtitleOptions.filter { it.key != track.key } + track, cur.positionSec)
     }
 
     fun cycleSubtitle() {
@@ -262,6 +349,7 @@ class PlaybackController(
         is SubtitleTrack.External -> languageName(track.language) ?: track.file.fileName.substringBeforeLast('.')
         is SubtitleTrack.Embedded -> track.stream.title ?: languageName(track.language) ?: context.getString(R.string.subtitle_embedded)
         is SubtitleTrack.Picked -> track.name.substringBeforeLast('.')
+        is SubtitleTrack.Downloaded -> downloadedLabel(context, track)
     }
 
     /** Binding a controller starts the media session service, which shows the notification and lock screen controls. */
@@ -285,6 +373,11 @@ class PlaybackController(
      * One press of play. The worker sets a field and then checks [cancelled]; teardown sets
      * [cancelled] and then releases the fields, so one of them always cleans up.
      */
+    private companion object {
+        /** Restarting the TV stream takes a few seconds, so wait a little longer for the last press. */
+        const val TV_RELOAD_DELAY_MS = 1500L
+    }
+
     private class Attempt {
         @Volatile var cancelled = false
         @Volatile var session: StreamSession? = null
