@@ -68,6 +68,7 @@ fun LibraryScreen(
     onOpen: (Playable) -> Unit,
     onShow: (Show) -> Unit,
     bottomPadding: androidx.compose.ui.unit.Dp,
+    corner: @Composable () -> Unit,
 ) {
     val c = Theme.colors
     val continueItems = continueWatching(library, progress)
@@ -79,7 +80,7 @@ fun LibraryScreen(
         verticalArrangement = Arrangement.spacedBy(Space.s4),
     ) {
         item(span = { GridItemSpan(3) }) {
-            Header(tvLabel ?: stringResource(R.string.pick_tv), tvReady, onTv, onRefresh)
+            Header(tvLabel ?: stringResource(R.string.pick_tv), tvReady, onTv, onRefresh, corner)
         }
         if (continueItems.isNotEmpty()) {
             item(span = { GridItemSpan(3) }) {
@@ -127,7 +128,7 @@ private fun continueWatching(library: Library, progress: Map<String, Progress>):
 }
 
 @Composable
-private fun Header(tvLabel: String, tvReady: Boolean, onTv: () -> Unit, onRefresh: () -> Unit) {
+private fun Header(tvLabel: String, tvReady: Boolean, onTv: () -> Unit, onRefresh: () -> Unit, corner: @Composable () -> Unit) {
     val c = Theme.colors
     Row(
         Modifier.fillMaxWidth().padding(top = Space.s2, bottom = Space.s3),
@@ -135,7 +136,7 @@ private fun Header(tvLabel: String, tvReady: Boolean, onTv: () -> Unit, onRefres
         horizontalArrangement = Arrangement.spacedBy(Space.s2),
     ) {
         Text(stringResource(R.string.app_name), style = Type.titleLg, color = c.text, modifier = Modifier.weight(1f))
-        RoundIconButton(Icons.Refresh, stringResource(R.string.refresh), onRefresh, iconSize = 18.dp, tint = c.muted)
+        RoundIconButton(Icons.FolderSync, stringResource(R.string.refresh), onRefresh, iconSize = 18.dp, tint = c.muted)
         val shape = CircleShape
         Row(
             Modifier.height(40.dp).clip(shape).background(c.surface).border(1.dp, c.border, shape)
@@ -147,6 +148,7 @@ private fun Header(tvLabel: String, tvReady: Boolean, onTv: () -> Unit, onRefres
             Text(tvLabel, style = Type.bodyStrong, color = c.text, maxLines = 1)
             Box(Modifier.size(8.dp).clip(CircleShape).background(if (tvReady) c.success else c.control))
         }
+        corner()
     }
 }
 

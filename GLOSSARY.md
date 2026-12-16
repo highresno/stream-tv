@@ -14,3 +14,5 @@ One row per concept. Code names are generic and stable. UI names can change.
 | (none) | StreamSession | app/.../playback/StreamSession.kt | Serves one video: DIRECT file or HLS remux |
 | (none) | StreamPlan / DeliveryMode | core/.../stream/StreamPlan.kt | DIRECT, REMUX, REMUX_AUDIO, UNSUPPORTED |
 | Now playing | NowPlaying | app/.../playback/PlaybackController.kt | What is on the TV right now |
+| Updates (round button) | Updater / UpdateUi | app/.../update/Updater.kt | Stable and Experimental channels, build.json feed, install |
+| Stable / Experimental | Channel | core/.../update/UpdatePlan.kt | Follows `main` / `experimental` |

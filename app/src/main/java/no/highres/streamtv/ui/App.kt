@@ -20,6 +20,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -40,6 +43,9 @@ import no.highres.streamtv.ui.theme.Motion
 import no.highres.streamtv.ui.theme.Space
 import no.highres.streamtv.ui.theme.Theme
 import no.highres.streamtv.ui.theme.Type
+import no.highres.streamtv.ui.update.UpdateButton
+import no.highres.streamtv.ui.update.UpdateMessages
+import no.highres.streamtv.ui.update.UpdatePopover
 
 @Composable
 fun App(vm: MainViewModel, hasFileAccess: Boolean, onGrantAccess: () -> Unit, onPickSubtitle: () -> Unit) {
@@ -55,6 +61,9 @@ fun App(vm: MainViewModel, hasFileAccess: Boolean, onGrantAccess: () -> Unit, on
     val playerOpen by vm.playerOpen.collectAsState()
     val toast by vm.toast.collectAsState()
     val selectedId by vm.selectedTvId.collectAsState()
+    val updateUi by vm.updater.ui.collectAsState()
+    var updatesOpen by remember { mutableStateOf(false) }
+    val openUpdates = { updatesOpen = true; vm.updater.onPopoverOpened() }
 
     val selectedTv = tvs.firstOrNull { it.id == selectedId }
     val tvLabel = selectedTv?.name ?: vm.selectedTvName
@@ -69,6 +78,7 @@ fun App(vm: MainViewModel, hasFileAccess: Boolean, onGrantAccess: () -> Unit, on
                 Screen.Library -> LibraryScreen(
                     library, progress, tvLabel, selectedTv != null, vm::nextEpisode,
                     onTv = vm::openTvSheet, onRefresh = vm::refreshLibrary, onOpen = vm::openFilm, onShow = vm::openSeries, bottomPadding = bottomPad,
+                    corner = { UpdateButton(updateUi, updatesOpen) { if (updatesOpen) updatesOpen = false else openUpdates() } },
                 )
                 is Screen.Series -> {
                     BackHandler { vm.goLibrary() }
@@ -116,6 +126,9 @@ fun App(vm: MainViewModel, hasFileAccess: Boolean, onGrantAccess: () -> Unit, on
         }
 
         Toast(toast, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = Space.s5))
+
+        UpdatePopover(updatesOpen, updateUi, vm.updater, onDismiss = { updatesOpen = false })
+        UpdateMessages(updateUi, vm.updater, onView = openUpdates)
     }
 }
 

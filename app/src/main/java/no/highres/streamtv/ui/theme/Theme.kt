@@ -31,6 +31,7 @@ data class Colors(
     val onAccent: Color,
     val success: Color,
     val warning: Color,
+    val danger: Color,
     val glass: Color,
     val scrim: Color,
     val shadow: Color,
@@ -42,14 +43,14 @@ data class Colors(
 val DarkColors = Colors(
     bg = Color(0xFF111113), surface = Color(0xFF1C1C20), raised = Color(0xFF26262C), overlay = Color(0xFF2E2E35),
     border = Color(0xFF34343B), control = Color(0xFF78787E), text = Color(0xFFEEEEF2), muted = Color(0xFF9696A2),
-    accent = Color(0xFFB9A5F6), onAccent = Color(0xFF14121C), success = Color(0xFF3DD6A6), warning = Color(0xFFF2B84B),
+    accent = Color(0xFFB9A5F6), onAccent = Color(0xFF14121C), success = Color(0xFF3DD6A6), warning = Color(0xFFF2B84B), danger = Color(0xFFFF8F66),
     glass = Color(0xDB1C1C20), scrim = Color(0x8C000000), shadow = Color(0x8C000000), isDark = true,
 )
 
 val LightColors = Colors(
     bg = Color(0xFFF0F0F3), surface = Color(0xFFFAFAFC), raised = Color(0xFFFFFFFF), overlay = Color(0xFFFFFFFF),
     border = Color(0xFFDADAE1), control = Color(0xFF8A8A90), text = Color(0xFF202027), muted = Color(0xFF6C6C78),
-    accent = Color(0xFF7654B3), onAccent = Color(0xFFFFFFFF), success = Color(0xFF00775A), warning = Color(0xFF8A5A00),
+    accent = Color(0xFF7654B3), onAccent = Color(0xFFFFFFFF), success = Color(0xFF00775A), warning = Color(0xFF8A5A00), danger = Color(0xFFB93C00),
     glass = Color(0xDBFAFAFC), scrim = Color(0x59202027), shadow = Color(0x24202027), isDark = false,
 )
 

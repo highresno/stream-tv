@@ -9,6 +9,9 @@ plugins {
 
 val tmdbToken: String = (System.getenv("TMDB_TOKEN") ?: providers.gradleProperty("tmdbToken").orNull ?: "").trim()
 val keystorePath: String? = System.getenv("SIGNING_KEYSTORE_PATH")
+// Update channel: builds from main are Stable, everything else is Experimental (a separate app next to Stable).
+val updateChannel: String = System.getenv("UPDATE_CHANNEL") ?: "experimental"
+fun quoted(v: String) = "\"" + v.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
 android {
     namespace = "no.highres.streamtv"
@@ -21,7 +24,14 @@ android {
         versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
         versionName = "0.1." + (System.getenv("GITHUB_RUN_NUMBER") ?: "0")
         buildConfigField("String", "TMDB_TOKEN", "\"$tmdbToken\"")
-        buildConfigField("String", "CHANNEL", "\"${System.getenv("GITHUB_REF_NAME") ?: "local"}\"")
+        buildConfigField("String", "CHANNEL", quoted(updateChannel))
+        buildConfigField("String", "GIT_SHA", quoted(System.getenv("GITHUB_SHA") ?: "local"))
+        buildConfigField("String", "GIT_SUBJECT", quoted(System.getenv("GIT_SUBJECT") ?: "Local build"))
+        buildConfigField("long", "GIT_TIME", (System.getenv("GIT_TIME") ?: "0") + "L")
+        buildConfigField("String", "STABLE_PACKAGE", quoted("no.highres.streamtv"))
+        buildConfigField("String", "EXPERIMENTAL_PACKAGE", quoted("no.highres.streamtv.experimental"))
+        if (updateChannel != "stable") applicationIdSuffix = ".experimental"
+        manifestPlaceholders["appLabel"] = if (updateChannel == "stable") "Stream TV" else "Stream TV Exp"
         ndk { abiFilters += listOf("arm64-v8a") }
     }
 

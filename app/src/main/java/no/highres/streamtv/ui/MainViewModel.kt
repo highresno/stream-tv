@@ -52,6 +52,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val progress = graph.progress.all
     val tvs = graph.discovery.tvs
     val nowPlaying = graph.playback.state
+    val updater = graph.updater
 
     private val _screen = MutableStateFlow<Screen>(Screen.Library)
     val screen: StateFlow<Screen> = _screen

@@ -97,4 +97,54 @@
 
     <!-- Notification -->
     <string name="notification_channel">Playback</string>
+    <!-- Updates (standard copy, keep identical across Magnus's apps) -->
+    <string name="update_title">Updates</string>
+    <string name="update_button">Updates</string>
+    <string name="update_button_available">Update available</string>
+    <string name="update_button_updating">Updating</string>
+    <string name="update_checked">Checked %1$s</string>
+    <string name="update_checking">Checking</string>
+    <string name="update_stable">Stable</string>
+    <string name="update_experimental">Experimental</string>
+    <plurals name="update_new_changes"><item quantity="one">%d new change</item><item quantity="other">%d new changes</item></plurals>
+    <string name="update_and_older">and %d older</string>
+    <string name="update_older_than_current">older than current</string>
+    <string name="update_crashed_last_time">crashed last time</string>
+    <string name="update_and_restart">Update and restart</string>
+    <string name="update_switch_and_restart">Switch and restart</string>
+    <string name="update_not_now">Not now</string>
+    <string name="update_auto">Update automatically</string>
+    <string name="update_up_to_date">You\'re up to date</string>
+    <string name="update_check">Check for updates</string>
+    <string name="update_nothing_yet">Nothing on %1$s yet</string>
+    <string name="update_updating_to">Updating to %1$s</string>
+    <string name="update_step_download">Downloading build</string>
+    <string name="update_step_verify">Verifying checksum</string>
+    <string name="update_step_restart">Restarting</string>
+    <string name="update_step_of">Step %1$d of %2$d</string>
+    <string name="update_mb">%1$.1f of %2$.1f MB</string>
+    <string name="update_cancel">Cancel</string>
+    <string name="update_offline">You\'re offline</string>
+    <string name="update_download_failed">The download failed</string>
+    <string name="update_install_failed">The install failed</string>
+    <string name="update_still_on">You\'re still on %1$s.</string>
+    <string name="update_crashed">The new version crashed on launch</string>
+    <string name="update_flagged">Change %1$s is flagged.</string>
+    <string name="update_try_again">Try again</string>
+    <string name="update_dismiss">Dismiss</string>
+    <string name="update_playing_title">Something is playing</string>
+    <string name="update_playing_body">Updating stops playback on the TV.</string>
+    <string name="update_stop_and_update">Stop and update</string>
+    <string name="update_new_on_experimental">New change on Experimental</string>
+    <string name="update_view">View</string>
+    <string name="update_in_3">Updating in 3 seconds</string>
+    <string name="update_stop">Stop</string>
+    <string name="update_updated_to">Updated to %1$s</string>
+    <string name="update_cancelled">Update cancelled</string>
+    <string name="update_waiting">A change is waiting</string>
+    <string name="update_back_online">Back online</string>
+    <string name="update_restarting">Restarting</string>
+    <string name="update_opening">Opening %1$s</string>
+    <string name="update_history">Update history</string>
+    <string name="update_notification_channel">App updates</string>
 </resources>

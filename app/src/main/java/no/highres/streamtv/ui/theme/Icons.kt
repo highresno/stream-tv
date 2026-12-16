@@ -50,4 +50,13 @@ object Icons {
         listOf("M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8", "M21 3v5h-5", "M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16", "M8 16H3v5"),
     )
     val Folder = icon("folder", listOf("M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2z"))
+    /** The standard update button icon (same as in Magnus's other apps). */
+    val Update = icon("update", listOf("M20 11a8.1 8.1 0 0 0-15.5-2m-.5-4v4h4", "M4 13a8.1 8.1 0 0 0 15.5 2m.5 4v-4h-4"))
+    val FolderSync = icon(
+        "folder-sync",
+        listOf(
+            "M9 20H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H20a2 2 0 0 1 2 2v.5",
+            "M12 10v4h4", "M12 14l1.535-1.605a5 5 0 0 1 8 1.5", "M22 22v-4h-4", "M22 18l-1.535 1.605a5 5 0 0 1-8-1.5",
+        ),
+    )
 }

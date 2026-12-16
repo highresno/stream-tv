@@ -18,6 +18,7 @@ import androidx.core.content.ContextCompat
 import no.highres.streamtv.ui.App
 import no.highres.streamtv.ui.MainViewModel
 import no.highres.streamtv.ui.theme.StreamTheme
+import no.highres.streamtv.update.UpdatedReceiver
 
 class MainActivity : ComponentActivity() {
     private val vm: MainViewModel by viewModels()
@@ -47,10 +48,13 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         vm.startDiscovery()
         checkAccess()
+        (application as StreamTvApp).updater.startPolling()
+        UpdatedReceiver.clear(this)
     }
 
     override fun onStop() {
         vm.stopDiscovery()
+        (application as StreamTvApp).updater.stopPolling()
         super.onStop()
     }
 

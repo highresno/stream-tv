@@ -17,6 +17,8 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 60
 
       - uses: actions/setup-java@v4
         with:
@@ -39,6 +41,12 @@ jobs:
             echo "::warning::SIGNING_KEYSTORE secret missing; APK is signed with a throwaway debug key"
           fi
 
+      - name: Pick update channel
+        run: |
+          if [ "$GITHUB_REF_NAME" = "main" ]; then echo "UPDATE_CHANNEL=stable" >> "$GITHUB_ENV"; else echo "UPDATE_CHANNEL=experimental" >> "$GITHUB_ENV"; fi
+          echo "GIT_TIME=$(git log -1 --format=%ct)" >> "$GITHUB_ENV"
+          echo "GIT_SUBJECT=$(git log -1 --format=%s)" >> "$GITHUB_ENV"
+
       - name: Test core and build APK
         env:
           TMDB_TOKEN: ${{ secrets.TMDB_TOKEN }}
@@ -53,17 +61,22 @@ jobs:
           cp app/build/outputs/apk/release/app-release.apk "$name"
           echo "name=$name" >> "$GITHUB_OUTPUT"
           echo "branch=$branch" >> "$GITHUB_OUTPUT"
+          python3 .github/scripts/build_info.py "$name" "$UPDATE_CHANNEL" build.json
 
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ steps.apk.outputs.name }}
           path: ${{ steps.apk.outputs.name }}
 
-      - name: Publish release for download on the phone
+      - name: Publish release for the in-app updater
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if [ "$GITHUB_REF_NAME" = "main" ]; then tag="stable"; title="Stream TV (stabil)"; flags="--latest"; else tag="test-${{ steps.apk.outputs.branch }}"; title="Stream TV (test: $GITHUB_REF_NAME)"; flags="--prerelease"; fi
-          notes="$(git log -1 --pretty=%s) (bygg $GITHUB_RUN_NUMBER)"
+          case "$GITHUB_REF_NAME" in
+            main) tag="stable"; title="Stream TV (Stable)"; flags="--latest" ;;
+            experimental) tag="experimental"; title="Stream TV (Experimental)"; flags="--prerelease" ;;
+            *) tag="test-${{ steps.apk.outputs.branch }}"; title="Stream TV (test: $GITHUB_REF_NAME)"; flags="--prerelease" ;;
+          esac
+          notes="$(git log -1 --pretty=%s) (build $GITHUB_RUN_NUMBER)"
           gh release delete "$tag" -y --cleanup-tag 2>/dev/null || true
-          gh release create "$tag" "${{ steps.apk.outputs.name }}" --target "$GITHUB_SHA" --title "$title" --notes "$notes" $flags
+          gh release create "$tag" "${{ steps.apk.outputs.name }}" build.json --target "$GITHUB_SHA" --title "$title" --notes "$notes" $flags
