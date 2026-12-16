@@ -3,8 +3,9 @@ package no.highres.streamtv.ui.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,6 +21,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -27,11 +29,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import no.highres.streamtv.R
 import no.highres.streamtv.core.subtitle.Cue
 import no.highres.streamtv.core.subtitle.SubtitleSync
@@ -121,26 +129,38 @@ private fun offsetLabel(ms: Long): String {
     return stringResource(if (ms > 0) R.string.sync_later else R.string.sync_earlier, s)
 }
 
-/** A step button. With [repeat] it fires at once and keeps firing while held, faster over time. */
+/**
+ * A step button. With [repeat] it fires on touch down and keeps firing while held, faster over time.
+ * Pointer handling is direct (not via press interactions), so quick taps inside a scrolling sheet
+ * are never lost; TalkBack and other accessibility clicks fire one step.
+ */
 @Composable
 private fun StepButton(label: String, modifier: Modifier, repeat: Boolean = false, onStep: (Int) -> Unit) {
     val c = Theme.colors
     val shape = RoundedCornerShape(Radius.md)
-    val source = remember { MutableInteractionSource() }
-    val pressed by source.collectIsPressedAsState()
     val step by rememberUpdatedState(onStep)
-    if (repeat) {
-        LaunchedEffect(pressed) {
-            if (!pressed) return@LaunchedEffect
-            var n = 0
-            step(n++)
-            delay(HOLD_START_MS)
-            while (true) { step(n++); delay(HOLD_REPEAT_MS) }
+    var pressed by remember { mutableStateOf(false) }
+    val input = if (!repeat) Modifier.clickable(role = Role.Button) { step(0) } else Modifier
+        .semantics { role = Role.Button; onClick(label) { step(0); true } }
+        .pointerInput(Unit) {
+            coroutineScope {
+                awaitEachGesture {
+                    awaitFirstDown()
+                    pressed = true
+                    val loop = launch {
+                        var n = 0
+                        step(n++)
+                        delay(HOLD_START_MS)
+                        while (true) { step(n++); delay(HOLD_REPEAT_MS) }
+                    }
+                    waitForUpOrCancellation()
+                    loop.cancel()
+                    pressed = false
+                }
+            }
         }
-    }
     Box(
-        modifier.height(48.dp).clip(shape).background(if (pressed) c.raised else c.surface).border(1.dp, c.border, shape)
-            .clickable(source, indication = null, role = Role.Button, onClickLabel = label) { if (!repeat) step(0) },
+        modifier.height(48.dp).clip(shape).background(if (pressed) c.raised else c.surface).border(1.dp, c.border, shape).then(input),
         contentAlignment = Alignment.Center,
     ) { Text(label, style = Type.bodyStrong, color = c.text, maxLines = 1) }
 }

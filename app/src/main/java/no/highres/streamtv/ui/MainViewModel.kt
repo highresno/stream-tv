@@ -52,7 +52,7 @@ data class FilmSheet(
 }
 
 /** An open sync panel: cues of the chosen subtitle, for the phone player or the TV ([onTv]). */
-data class SyncSession(val cues: List<Cue>, val onTv: Boolean)
+data class SyncSession(val cues: List<Cue>, val onTv: Boolean, val videoKey: String, val subtitleKey: String?)
 
 /** Countdown to the next episode; [onTv] says where it will play. */
 data class UpNext(val episode: Episode, val secondsLeft: Int, val onTv: Boolean)
@@ -118,6 +118,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 wasEnded = ended
             }
         }
+        viewModelScope.launch { nowPlaying.collect { checkSync() } }
+        viewModelScope.launch { phone.collect { checkSync() } }
         viewModelScope.launch {
             var wasPlaying = false
             nowPlaying.collect { np -> if (np == null && wasPlaying) _playerOpen.value = false; wasPlaying = np != null }
@@ -245,8 +247,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val key = uri.toString()
             val start = graph.progress[key]?.takeIf { it.isStarted }?.positionSec ?: 0.0
             cancelUpNext()
-            phoneOptions = emptyList()
-            graph.phone.open(PhoneVideo(key, uri, name.substringBeforeLast('.'), null), null, emptyList(), emptyList(), start, keepFileDefaultSubtitle = true)
+            phoneOptions = graph.onlineFiles.list(key)
+            graph.phone.open(PhoneVideo(key, uri, name.substringBeforeLast('.'), null), null, phoneOptions, emptyList(), start, keepFileDefaultSubtitle = true)
         }
     }
 
@@ -265,11 +267,24 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val cues = if (onTv) graph.playback.syncCues() else graph.phone.syncCues()
             if (cues == null) { say(str(R.string.sync_needs_subtitle)); return@launch }
-            _sync.value = SyncSession(cues, onTv)
+            val (video, sub) = syncTarget(onTv) ?: return@launch
+            _sync.value = SyncSession(cues, onTv, video, sub)
         }
     }
 
     fun closeSync() { _sync.value = null }
+
+    /** Video and subtitle the panel would adjust right now. */
+    private fun syncTarget(onTv: Boolean): Pair<String, String?>? =
+        if (onTv) nowPlaying.value?.let { it.item.id to it.subtitle?.key }
+        else graph.phone.state.value?.let { it.video.key to it.subtitleKey }
+
+    /** Closes the panel when what it was adjusting is gone or changed (another video, another subtitle). */
+    private fun checkSync() {
+        val s = _sync.value ?: return
+        val now = syncTarget(s.onTv)
+        if (now == null || now.first != s.videoKey || (now.second != null && now.second != s.subtitleKey)) _sync.value = null
+    }
 
     fun syncPositionMs(): Long = if (_sync.value?.onTv == true) graph.playback.positionMs() else graph.phone.positionMs()
 

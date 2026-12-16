@@ -57,7 +57,8 @@ class OpenSubtitlesClient(context: Context, private val apiKey: String) {
         val req = request("${OnlineSubtitles.BASE_URL}/login").post(body).build()
         val (code, text) = call(req)
         val login = OnlineSubtitles.parseLogin(text)
-        if (code == 401 || code == 400 || login == null) throw OnlineSubtitleException(OnlineSubtitleException.Reason.BAD_LOGIN)
+        if (code == 401 || code == 400) throw OnlineSubtitleException(OnlineSubtitleException.Reason.BAD_LOGIN)
+        if (login == null) throw OnlineSubtitleException(OnlineSubtitleException.Reason.NETWORK, "HTTP $code")
         prefs.edit().putString("token", login.token).putString("base", login.baseUrl).putLong("token_at", System.currentTimeMillis()).apply()
         return login
     }
@@ -78,6 +79,7 @@ class OpenSubtitlesClient(context: Context, private val apiKey: String) {
             OnlineSubtitles.searchParams(hash, title, year, season, episode).forEach { (k, v) -> addQueryParameter(k, v) }
         }.build()
         val (code, text) = call(request(url.toString()).get().build())
+        if (code == 401 || code == 403) throw OnlineSubtitleException(OnlineSubtitleException.Reason.NO_KEY, "HTTP $code")
         if (code !in 200..299) throw OnlineSubtitleException(OnlineSubtitleException.Reason.NETWORK, "HTTP $code")
         OnlineSubtitles.rank(OnlineSubtitles.parseSearch(text))
     }
@@ -103,7 +105,7 @@ class OpenSubtitlesClient(context: Context, private val apiKey: String) {
 
     private fun requestLink(s: OnlineSubtitles.Login, sub: OnlineSubtitle): Pair<Int, String> {
         val req = request("${s.baseUrl}/download").header("Authorization", "Bearer ${s.token}")
-            .post("""{"file_id":${sub.fileId}}""".toRequestBody(jsonType)).build()
+            .post("""{"file_id":${sub.fileId},"sub_format":"srt"}""".toRequestBody(jsonType)).build()
         return call(req)
     }
 

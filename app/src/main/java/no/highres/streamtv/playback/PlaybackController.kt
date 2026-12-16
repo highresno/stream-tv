@@ -257,7 +257,7 @@ class PlaybackController(
     fun seekTo(filmSec: Double) {
         val cur = _state.value ?: return
         val r = receiver ?: return
-        val target = filmSec.coerceIn(0.0, (cur.durationSec - 5).coerceAtLeast(0.0))
+        val target = if (cur.durationSec <= 0) filmSec.coerceAtLeast(0.0) else filmSec.coerceIn(0.0, (cur.durationSec - 5).coerceAtLeast(0.0))
         val s = session
         if (s == null) {
             if (!cur.item.isLink) return
