@@ -36,7 +36,10 @@ import no.highres.streamtv.ui.screens.FilmSheetContent
 import no.highres.streamtv.ui.screens.LibraryScreen
 import no.highres.streamtv.ui.screens.MiniPlayer
 import no.highres.streamtv.ui.screens.PairSheetContent
+import no.highres.streamtv.ui.screens.PhonePlayerActions
+import no.highres.streamtv.ui.screens.PhonePlayerScreen
 import no.highres.streamtv.ui.screens.PlayerScreen
+import no.highres.streamtv.ui.components.UpNextCard
 import no.highres.streamtv.ui.screens.SeriesScreen
 import no.highres.streamtv.ui.screens.TvSheetContent
 import no.highres.streamtv.ui.theme.Motion
@@ -48,7 +51,7 @@ import no.highres.streamtv.ui.update.UpdateMessages
 import no.highres.streamtv.ui.update.UpdatePopover
 
 @Composable
-fun App(vm: MainViewModel, hasFileAccess: Boolean, onGrantAccess: () -> Unit, onPickSubtitle: () -> Unit) {
+fun App(vm: MainViewModel, hasFileAccess: Boolean, inPip: Boolean, onGrantAccess: () -> Unit, onPickSubtitle: () -> Unit) {
     val c = Theme.colors
     val library by vm.library.collectAsState()
     val progress by vm.progress.collectAsState()
@@ -64,11 +67,23 @@ fun App(vm: MainViewModel, hasFileAccess: Boolean, onGrantAccess: () -> Unit, on
     val updateUi by vm.updater.ui.collectAsState()
     var updatesOpen by remember { mutableStateOf(false) }
     val openUpdates = { updatesOpen = true; vm.updater.onPopoverOpened() }
+    val phone by vm.phone.collectAsState()
+    val phonePlayer by vm.phonePlayer.collectAsState()
+    val upNext by vm.upNext.collectAsState()
+    val subtitleSize by vm.subtitleSize.collectAsState()
 
     val selectedTv = tvs.firstOrNull { it.id == selectedId }
-    val tvLabel = selectedTv?.name ?: vm.selectedTvName
+    val onPhone = selectedId == null
+    val tvLabel = if (onPhone) stringResource(R.string.this_phone) else selectedTv?.name ?: vm.selectedTvName
     val miniVisible = np != null && !playerOpen
     val bottomPad = if (miniVisible) 84.dp else 0.dp
+
+    val phoneState = phone
+    if (inPip && phoneState != null) {
+        // Picture-in-picture shows only the video.
+        PhonePlayerScreen(phoneState, phonePlayer, true, subtitleSize, upNext, phoneActions(vm))
+        return
+    }
 
     Box(Modifier.fillMaxSize().background(c.bg)) {
         if (!hasFileAccess) {
@@ -76,7 +91,7 @@ fun App(vm: MainViewModel, hasFileAccess: Boolean, onGrantAccess: () -> Unit, on
         } else {
             when (val s = screen) {
                 Screen.Library -> LibraryScreen(
-                    library, progress, tvLabel, selectedTv != null, vm::nextEpisode,
+                    library, progress, tvLabel, onPhone, onPhone || selectedTv != null, vm::nextEpisode,
                     onTv = vm::openTvSheet, onRefresh = vm::refreshLibrary, onOpen = vm::openFilm, onShow = vm::openSeries, bottomPadding = bottomPad,
                     corner = { UpdateButton(updateUi, updatesOpen) { if (updatesOpen) updatesOpen = false else openUpdates() } },
                 )
@@ -110,10 +125,19 @@ fun App(vm: MainViewModel, hasFileAccess: Boolean, onGrantAccess: () -> Unit, on
             }
         }
 
+        upNext?.takeIf { it.onTv }?.let { u ->
+            UpNextCard(
+                u, vm::playUpNext, vm::cancelUpNext,
+                Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(horizontal = Space.s3, vertical = Space.s4),
+            )
+        }
+
+        phoneState?.let { PhonePlayerScreen(it, phonePlayer, false, subtitleSize, upNext, phoneActions(vm)) }
+
         Sheet(film != null && !tvSheet, onDismiss = vm::closeFilm) {
             film?.let { f ->
                 FilmSheetContent(
-                    f, selectedTv?.name, vm.resumePosition(f.item), vm::subtitleLabel,
+                    f, selectedTv?.name, onPhone, vm.resumePosition(f.item), vm::subtitleLabel,
                     onSubtitle = vm::chooseSubtitle, onPickFile = onPickSubtitle, onPlay = { vm.play(it) },
                 )
             }
@@ -122,7 +146,7 @@ fun App(vm: MainViewModel, hasFileAccess: Boolean, onGrantAccess: () -> Unit, on
         Sheet(tvSheet, onDismiss = vm::closeTvSheet) {
             val p = pair
             if (p != null) PairSheetContent(p, vm::pinKey, vm::retryPairing)
-            else TvSheetContent(tvs, selectedId, vm::isPaired, vm::pickTv)
+            else TvSheetContent(tvs, selectedId, vm::isPaired, vm::pickTv, vm::pickPhone, showPhone = phoneState == null)
         }
 
         Toast(toast, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = Space.s5))
@@ -131,6 +155,12 @@ fun App(vm: MainViewModel, hasFileAccess: Boolean, onGrantAccess: () -> Unit, on
         UpdateMessages(updateUi, vm.updater, onView = openUpdates)
     }
 }
+
+private fun phoneActions(vm: MainViewModel) = PhonePlayerActions(
+    onClose = vm::closePhone, onToggle = vm::togglePhone, onSkip = vm::skipPhone, onSeek = vm::seekPhone,
+    onSubtitle = vm::phoneSubtitle, onAudio = vm::phoneAudio, onSubtitleSize = vm::setSubtitleSize,
+    onContinueOnTv = vm::continueOnTv, onPlayNext = vm::playUpNext, onCancelNext = vm::cancelUpNext,
+)
 
 @Composable
 private fun PermissionScreen(onGrant: () -> Unit) {

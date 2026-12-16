@@ -27,6 +27,7 @@ object Icons {
         }.build()
 
     val Tv = icon("tv", listOf(rect(2f, 7f, 20f, 15f, 2f), "M17 2l-5 5-5-5"))
+    val Phone = icon("smartphone", listOf(rect(5f, 2f, 14f, 20f, 2f), "M12 18h.01"))
     val ChevronLeft = icon("chevron-left", listOf("M15 18l-6-6 6-6"))
     val ChevronRight = icon("chevron-right", listOf("M9 18l6-6-6-6"))
     val ChevronDown = icon("chevron-down", listOf("M6 9l6 6 6-6"))

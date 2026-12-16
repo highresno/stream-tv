@@ -37,6 +37,8 @@ data class Colors(
     val shadow: Color,
     /** Text on top of posters and artwork, the same in both themes. */
     val onArt: Color = Color(0xFFF4F2FA),
+    /** Behind video and its letterbox bars, the same in both themes. */
+    val video: Color = Color.Black,
     val isDark: Boolean,
 )
 

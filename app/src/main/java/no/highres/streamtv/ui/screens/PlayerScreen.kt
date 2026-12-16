@@ -89,7 +89,6 @@ fun PlayerScreen(
     val c = Theme.colors
     val d = displayOf(np.item)
     val tint = artColors(d.posterTitle).first.copy(alpha = 0.5f)
-    var dragging by remember { mutableStateOf<Float?>(null) }
     Column(
         Modifier.fillMaxSize().background(c.bg)
             .background(Brush.radialGradient(listOf(tint, c.bg), radius = 1400f, center = androidx.compose.ui.geometry.Offset(540f, 300f)))
@@ -129,38 +128,54 @@ fun PlayerScreen(
             Text(d.meta, style = Type.small, color = c.muted)
         }
 
-        val dur = np.durationSec.coerceAtLeast(1.0).toFloat()
-        val label = stringResource(R.string.position_label)
-        Slider(
-            value = (dragging ?: np.positionSec.toFloat()).coerceIn(0f, dur),
-            onValueChange = { dragging = it },
-            onValueChangeFinished = { dragging?.let { onSeek(it.toDouble()) }; dragging = null },
-            valueRange = 0f..dur,
-            enabled = np.stage == Stage.PLAYING,
-            colors = SliderDefaults.colors(thumbColor = c.accent, activeTrackColor = c.accent, inactiveTrackColor = c.border),
-            modifier = Modifier.semantics { contentDescription = label },
-        )
-        val pos = (dragging?.toDouble() ?: np.positionSec)
-        Row(Modifier.fillMaxWidth().padding(bottom = Space.s5), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(clock(pos), style = Type.mono, color = c.muted)
-            Text("-" + clock(np.durationSec - pos), style = Type.mono, color = c.muted)
-        }
-
-        Row(Modifier.fillMaxWidth().padding(bottom = Space.s7), horizontalArrangement = Arrangement.spacedBy(Space.s8, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
-            SkipButton(Icons.Back10, stringResource(R.string.back_10)) { onSkip(-10.0) }
-            val shape = CircleShape
-            Box(
-                Modifier.size(76.dp).glow(c.accent, shape).clip(shape).background(c.accent)
-                    .tap(label = stringResource(if (np.playing) R.string.pause else R.string.play), onClick = onToggle),
-                contentAlignment = Alignment.Center,
-            ) { Icon(if (np.playing) Icons.Pause else Icons.Play, null, Modifier.size(30.dp), tint = c.onAccent) }
-            SkipButton(Icons.Forward10, stringResource(R.string.forward_10)) { onSkip(10.0) }
-        }
+        SeekBar(np.positionSec, np.durationSec, np.stage == Stage.PLAYING, onSeek, Modifier.padding(bottom = Space.s5))
+        TransportRow(np.playing, onToggle, onSkip, Modifier.padding(bottom = Space.s7))
 
         Row(horizontalArrangement = Arrangement.spacedBy(Space.s3)) {
             SecondaryButton(stringResource(R.string.subtitle_button, subtitleName), Icons.Captions, onSubtitle, Modifier.weight(1f))
             SecondaryButton(stringResource(R.string.stop), Icons.Stop, onStop, Modifier.weight(1f))
         }
+    }
+}
+
+/** Position slider with elapsed and remaining time; seeks when the finger lifts. Shared by both players. */
+@Composable
+fun SeekBar(positionSec: Double, durationSec: Double, enabled: Boolean, onSeek: (Double) -> Unit, modifier: Modifier = Modifier) {
+    val c = Theme.colors
+    var dragging by remember { mutableStateOf<Float?>(null) }
+    val dur = durationSec.coerceAtLeast(1.0).toFloat()
+    val label = stringResource(R.string.position_label)
+    Column(modifier) {
+        Slider(
+            value = (dragging ?: positionSec.toFloat()).coerceIn(0f, dur),
+            onValueChange = { dragging = it },
+            onValueChangeFinished = { dragging?.let { onSeek(it.toDouble()) }; dragging = null },
+            valueRange = 0f..dur,
+            enabled = enabled,
+            colors = SliderDefaults.colors(thumbColor = c.accent, activeTrackColor = c.accent, inactiveTrackColor = c.border),
+            modifier = Modifier.semantics { contentDescription = label },
+        )
+        val pos = (dragging?.toDouble() ?: positionSec)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(clock(pos), style = Type.mono, color = c.muted)
+            Text("-" + clock(durationSec - pos), style = Type.mono, color = c.muted)
+        }
+    }
+}
+
+/** Back 10 s, play/pause, forward 10 s. Shared by both players. */
+@Composable
+fun TransportRow(playing: Boolean, onToggle: () -> Unit, onSkip: (Double) -> Unit, modifier: Modifier = Modifier) {
+    val c = Theme.colors
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.s8, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
+        SkipButton(Icons.Back10, stringResource(R.string.back_10)) { onSkip(-10.0) }
+        val shape = CircleShape
+        Box(
+            Modifier.size(76.dp).glow(c.accent, shape).clip(shape).background(c.accent)
+                .tap(label = stringResource(if (playing) R.string.pause else R.string.play), onClick = onToggle),
+            contentAlignment = Alignment.Center,
+        ) { Icon(if (playing) Icons.Pause else Icons.Play, null, Modifier.size(30.dp), tint = c.onAccent) }
+        SkipButton(Icons.Forward10, stringResource(R.string.forward_10)) { onSkip(10.0) }
     }
 }
 

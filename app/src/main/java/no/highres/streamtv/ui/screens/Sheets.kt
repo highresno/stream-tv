@@ -53,6 +53,7 @@ import no.highres.streamtv.ui.theme.Type
 fun FilmSheetContent(
     sheet: FilmSheet,
     tvName: String?,
+    onPhone: Boolean,
     resumeAt: Double,
     subtitleLabel: (SubtitleTrack) -> String,
     onSubtitle: (String?) -> Unit,
@@ -107,9 +108,11 @@ fun FilmSheetContent(
 
     val info = d?.info
     val plan = d?.plan?.let { p -> if (sheet.selected != null && p.mode == DeliveryMode.DIRECT) p.copy(mode = DeliveryMode.REMUX) else p }
-    val unsupported = d != null && (plan == null || plan.mode == DeliveryMode.UNSUPPORTED)
+    // The phone player decodes what the TV can't, so only the TV path can be unsupported.
+    val unsupported = !onPhone && d != null && (plan == null || plan.mode == DeliveryMode.UNSUPPORTED)
     val modeText = when {
         d == null -> stringResource(R.string.mode_checking)
+        onPhone -> stringResource(R.string.mode_phone)
         unsupported -> stringResource(R.string.mode_unsupported)
         plan!!.mode == DeliveryMode.DIRECT -> stringResource(R.string.mode_direct)
         plan.audioAction != AudioAction.COPY -> stringResource(R.string.mode_remux_audio)
@@ -130,7 +133,7 @@ fun FilmSheetContent(
         Text(modeText, style = Type.mono.copy(fontSize = 11.sp), color = if (unsupported) c.warning else c.muted)
     }
 
-    val where = tvName
+    val where = tvName.takeUnless { onPhone }
     val cta = when {
         unsupported -> stringResource(R.string.cta_unsupported)
         resumeAt > 0 && where != null -> stringResource(R.string.cta_resume_on, clock(resumeAt), where)
@@ -154,8 +157,9 @@ private fun codecName(codec: String) = when (codec) {
     else -> codec.uppercase()
 }
 
+/** Radio row with a label and a note; the standard choice row in sheets and menus. */
 @Composable
-private fun OptionRow(label: String, note: String, selected: Boolean, enabled: Boolean = true, onClick: () -> Unit) {
+fun OptionRow(label: String, note: String?, selected: Boolean, enabled: Boolean = true, onClick: () -> Unit) {
     val c = Theme.colors
     Column {
         Row(
@@ -169,7 +173,7 @@ private fun OptionRow(label: String, note: String, selected: Boolean, enabled: B
             ) { if (selected) Box(Modifier.size(10.dp).clip(CircleShape).background(c.accent)) }
             Column(Modifier.weight(1f)) {
                 Text(label, style = Type.bodyStrong, color = c.text)
-                Text(note, style = Type.caption, color = c.muted)
+                if (note != null) Text(note, style = Type.caption, color = c.muted)
             }
         }
         HorizontalDivider(color = c.border, thickness = 1.dp)
@@ -177,37 +181,61 @@ private fun OptionRow(label: String, note: String, selected: Boolean, enabled: B
 }
 
 @Composable
-fun TvSheetContent(tvs: List<AirPlayReceiver>, selectedId: String?, isPaired: (AirPlayReceiver) -> Boolean, onPick: (AirPlayReceiver) -> Unit) {
+fun TvSheetContent(
+    tvs: List<AirPlayReceiver>,
+    selectedId: String?,
+    isPaired: (AirPlayReceiver) -> Boolean,
+    onPick: (AirPlayReceiver) -> Unit,
+    onPickPhone: () -> Unit,
+    showPhone: Boolean = true,
+) {
     val c = Theme.colors
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(stringResource(R.string.pick_tv), style = Type.title, color = c.text)
+        Text(stringResource(R.string.pick_target), style = Type.title, color = c.text)
         Text(stringResource(R.string.pick_tv_hint), style = Type.small, color = c.muted)
     }
     Column(verticalArrangement = Arrangement.spacedBy(Space.s2)) {
+        if (showPhone) {
+            val active = selectedId == null
+            TargetRow(
+                Icons.Phone, stringResource(R.string.this_phone), stringResource(R.string.kind_phone),
+                stringResource(if (active) R.string.status_connected else R.string.status_ready), active, onPickPhone,
+            )
+        }
         tvs.forEach { tv ->
             val active = tv.id == selectedId
-            val shape = RoundedCornerShape(Radius.lg)
-            Row(
-                Modifier.fillMaxWidth().then(if (active) Modifier.glow(c.accent, shape) else Modifier)
-                    .clip(shape).background(c.surface).border(1.dp, if (active) c.accent else c.border, shape)
-                    .tap(onClick = { onPick(tv) }).padding(horizontal = 14.dp, vertical = Space.s3),
-                horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(Modifier.size(44.dp).clip(RoundedCornerShape(Radius.md)).background(c.raised), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Tv, null, Modifier.size(20.dp), tint = if (active) c.accent else c.muted)
-                }
-                Column(Modifier.weight(1f)) {
-                    Text(tv.name, style = Type.bodyStrong, color = c.text)
-                    Text(stringResource(if (tv.isAppleTv) R.string.kind_airplay else R.string.kind_airplay_other), style = Type.caption, color = c.muted)
-                }
-                val status = when { active -> R.string.status_connected; isPaired(tv) -> R.string.status_ready; else -> R.string.status_needs_code }
-                Text(stringResource(status), style = Type.caption.copy(fontWeight = FontWeight.SemiBold), color = if (active) c.success else c.muted)
-            }
+            val status = when { active -> R.string.status_connected; isPaired(tv) -> R.string.status_ready; else -> R.string.status_needs_code }
+            TargetRow(
+                Icons.Tv, tv.name, stringResource(if (tv.isAppleTv) R.string.kind_airplay else R.string.kind_airplay_other),
+                stringResource(status), active,
+            ) { onPick(tv) }
         }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(Space.s2), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(8.dp).alpha(0.7f).clip(CircleShape).background(c.accent))
         Text(stringResource(R.string.searching_tvs), style = Type.caption, color = c.muted)
+    }
+}
+
+/** One place to play (this phone or a TV) in the picker. */
+@Composable
+private fun TargetRow(icon: androidx.compose.ui.graphics.vector.ImageVector, name: String, kind: String, status: String, active: Boolean, onClick: () -> Unit) {
+    val c = Theme.colors
+    val shape = RoundedCornerShape(Radius.lg)
+    Row(
+        Modifier.fillMaxWidth().then(if (active) Modifier.glow(c.accent, shape) else Modifier)
+            .clip(shape).background(c.surface).border(1.dp, if (active) c.accent else c.border, shape)
+            .tap(onClick = onClick).padding(horizontal = 14.dp, vertical = Space.s3),
+        horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(44.dp).clip(RoundedCornerShape(Radius.md)).background(c.raised), contentAlignment = Alignment.Center) {
+            Icon(icon, null, Modifier.size(20.dp), tint = if (active) c.accent else c.muted)
+        }
+        Column(Modifier.weight(1f)) {
+            Text(name, style = Type.bodyStrong, color = c.text)
+            Text(kind, style = Type.caption, color = c.muted)
+        }
+        Text(status, style = Type.caption.copy(fontWeight = FontWeight.SemiBold), color = if (active) c.success else c.muted)
     }
 }
 

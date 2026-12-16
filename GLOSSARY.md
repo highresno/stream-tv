@@ -16,3 +16,11 @@ One row per concept. Code names are generic and stable. UI names can change.
 | Now playing | NowPlaying | app/.../playback/PlaybackController.kt | What is on the TV right now |
 | Updates (round button) | Updater / UpdateUi | app/.../update/Updater.kt | Stable and Experimental channels, build.json feed, install |
 | Stable / Experimental | Channel | core/.../update/UpdatePlan.kt | Follows `main` / `experimental` |
+| This phone / built-in player | PhonePlayer / PhoneState | app/.../playback/PhonePlayer.kt | Plays video on the phone with Media3 ExoPlayer |
+| (none) | PhoneVideo | app/.../playback/PhonePlayer.kt | Library item or a file from "Open with" (`item` null) |
+| Where to play | selectedTvId (null = this phone) | app/.../data/Settings.kt | The header button and the picker sheet; Play follows it |
+| Subtitles and audio | TrackChoice | app/.../playback/PhonePlayer.kt | One subtitle or audio track in the phone player menu |
+| Text size | SubtitleSize | app/.../data/Settings.kt | Small, Medium, Large for phone subtitles |
+| Continue on TV | continueOnTv / handoff | app/.../ui/MainViewModel.kt | Phone player hands over to the TV at the same second |
+| Next episode | UpNext / episodeAfter | app/.../ui/MainViewModel.kt | 10 s countdown after an episode ends, phone or TV |
+| Picture-in-picture | inPip | app/.../MainActivity.kt | Phone video shrinks to a window when leaving the app |

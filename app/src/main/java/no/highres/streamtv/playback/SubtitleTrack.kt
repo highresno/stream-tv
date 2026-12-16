@@ -31,6 +31,15 @@ sealed interface SubtitleTrack {
         override val key get() = "picked:$path"
         override val language: String? get() = null
     }
+
+    companion object {
+        /** The key of an external or picked track inside a player's track id (which may carry a prefix), or null. */
+        fun sideloadedKey(trackId: String?): String? {
+            if (trackId == null) return null
+            val at = listOf("file:", "picked:").map { trackId.indexOf(it) }.filter { it >= 0 }.minOrNull() ?: return null
+            return trackId.substring(at)
+        }
+    }
 }
 
 /** Turns any [SubtitleTrack] into cues. Embedded tracks are extracted once and cached. Blocking. */
