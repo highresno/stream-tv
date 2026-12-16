@@ -8,10 +8,11 @@ import java.net.Socket
 
 /** One TCP connection to an AirPlay receiver, optionally HAP-encrypted after pair-verify. */
 class AirPlayConnection(val host: String, val port: Int, connectTimeoutMs: Int = 5000) : Closeable {
+    // Build the address outside apply {}: inside it, `port` would mean Socket.getPort(), which is 0.
     private val socket = Socket().apply {
         tcpNoDelay = true
         keepAlive = true
-        connect(InetSocketAddress(host, port), connectTimeoutMs)
+        connect(InetSocketAddress(this@AirPlayConnection.host, this@AirPlayConnection.port), connectTimeoutMs)
         soTimeout = 15000
     }
     val localAddress: String get() = socket.localAddress.hostAddress
