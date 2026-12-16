@@ -79,7 +79,7 @@ class MainActivity : ComponentActivity() {
         when (intent?.action) {
             Intent.ACTION_VIEW -> intent.data?.let { vm.openExternal(it) }
             // A link shared from a browser or chat ("Share → Stream TV").
-            Intent.ACTION_SEND -> intent.getStringExtra(Intent.EXTRA_TEXT)?.let { vm.playLink(it) }
+            Intent.ACTION_SEND -> intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.let { vm.playLink(it) }
         }
     }
 

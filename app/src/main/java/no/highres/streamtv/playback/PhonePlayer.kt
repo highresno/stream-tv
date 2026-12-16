@@ -104,6 +104,8 @@ class PhonePlayer(private val context: Context, private val progress: WatchProgr
     /** Unshifted cues per subtitle key, so a new offset does not re-read the file. */
     private val cueCache = HashMap<String, List<Cue>>()
     private var reloadJob: Job? = null
+    /** The subtitle the sync panel is adjusting; stays put while the player reloads. */
+    private var syncKey: String? = null
 
     /**
      * Opens [video] at [startSec]. [subtitle] is the wanted subtitle (null = off); [options] are the
@@ -125,26 +127,36 @@ class PhonePlayer(private val context: Context, private val progress: WatchProgr
         trackMap = emptyMap()
         this.options = options.filter { it !is SubtitleTrack.Embedded }
         this.embedded = embedded
-        shiftedEmbedded = emptySet()
-        cueCache.clear()
+        // Embedded subtitles with a saved offset are copied out at once, so the offset applies from the start.
+        shiftedEmbedded = if (video.uri.scheme != "file") emptySet() else
+            embedded.filter { it.isText }.map { SubtitleTrack.Embedded(it).key }.filter { offsets[video.key, it] != 0L }.toSet()
+        syncKey = null
+        synchronized(cueCache) { cueCache.clear() }
+        subsDir.listFiles()?.forEach { it.delete() }
         reloadJob?.cancel()
         openJob?.cancel()
         openJob = scope.launch { load(video, (startSec * 1000).toLong(), playWhenReady = true) }
         startTicking()
     }
 
-    /** Builds the media item with all sideloaded subtitles (each with its own offset) and prepares it. */
-    private suspend fun load(video: PhoneVideo, positionMs: Long, playWhenReady: Boolean) {
-        val p = _player.value ?: return
+    /**
+     * Builds the media item with all sideloaded subtitles (each with its own offset) and prepares it.
+     * Null [positionMs] / [playWhenReady] mean "where the player is now", read after the file work.
+     */
+    private suspend fun load(video: PhoneVideo, positionMs: Long?, playWhenReady: Boolean?) {
         val embeddedTracks = embedded.filter { SubtitleTrack.Embedded(it).key in shiftedEmbedded }.map { SubtitleTrack.Embedded(it) }
         val sideloaded = withContext(Dispatchers.IO) {
             (options + embeddedTracks).mapNotNull { t -> runCatching { sideload(video, t) }.getOrNull() }
         }
+        val p = _player.value ?: return
+        if (_state.value?.video != video) return
+        val position = positionMs ?: p.currentPosition
+        val play = playWhenReady ?: p.playWhenReady
         val item = MediaItem.Builder().setUri(video.uri).setMediaId(video.key).setSubtitleConfigurations(sideloaded)
             .apply { video.mimeType?.let { setMimeType(it) } }.build()
-        p.setMediaItem(item, positionMs)
+        p.setMediaItem(item, position)
         p.prepare()
-        p.playWhenReady = playWhenReady
+        p.playWhenReady = play
     }
 
     /**
@@ -155,7 +167,7 @@ class PhonePlayer(private val context: Context, private val progress: WatchProgr
         val cues = cuesFor(video, track)
         val offset = offsets[video.key, track.key]
         subsDir.mkdirs()
-        val out = File(subsDir, "${track.key.hashCode()}_$offset.vtt")
+        val out = File(subsDir, "${(video.key + track.key).hashCode()}_$offset.vtt")
         out.writeText(Subtitles.toWebVtt(SubtitleSync.shift(cues, offset)))
         val id = if (track is SubtitleTrack.Embedded) SubtitleTrack.SHIFTED + track.key else track.key
         return MediaItem.SubtitleConfiguration.Builder(Uri.fromFile(out))
@@ -167,10 +179,12 @@ class PhonePlayer(private val context: Context, private val progress: WatchProgr
     }
 
     /** Unshifted cues of [track]; embedded ones are extracted with ffmpeg the first time (blocking). */
-    private fun cuesFor(video: PhoneVideo, track: SubtitleTrack): List<Cue> =
-        synchronized(cueCache) { cueCache[track.key] } ?: subtitleLoader.cues(video.uri.path ?: "", track).also {
-            synchronized(cueCache) { cueCache[track.key] = it }
+    private fun cuesFor(video: PhoneVideo, track: SubtitleTrack): List<Cue> {
+        val key = video.key + "|" + track.key
+        return synchronized(cueCache) { cueCache[key] } ?: subtitleLoader.cues(video.uri.path ?: "", track).also {
+            synchronized(cueCache) { cueCache[key] = it }
         }
+    }
 
     /** The chosen subtitle as a [SubtitleTrack], when it can be synced. */
     private fun chosenTrack(st: PhoneState): SubtitleTrack? {
@@ -187,6 +201,8 @@ class PhonePlayer(private val context: Context, private val progress: WatchProgr
         val track = chosenTrack(st) ?: return null
         if (track is SubtitleTrack.Embedded && st.video.uri.scheme != "file") return null
         val cues = runCatching { withContext(Dispatchers.IO) { cuesFor(st.video, track) } }.getOrNull()?.takeIf { it.isNotEmpty() } ?: return null
+        if (_state.value?.video != st.video) return null
+        syncKey = track.key
         if (track is SubtitleTrack.Embedded && track.key !in shiftedEmbedded) {
             shiftedEmbedded = shiftedEmbedded + track.key
             reload(track.key)
@@ -200,7 +216,7 @@ class PhonePlayer(private val context: Context, private val progress: WatchProgr
     /** Sets the chosen subtitle's offset now; the player picks it up shortly after the last change. */
     fun setSubtitleOffset(offsetMs: Long) {
         val st = _state.value ?: return
-        val key = st.subtitleKey ?: return
+        val key = syncKey ?: st.subtitleKey ?: return
         val clamped = SubtitleSync.clamp(offsetMs)
         offsets.set(st.video.key, key, clamped)
         _state.value = st.copy(subtitleOffsetMs = clamped)
@@ -221,10 +237,8 @@ class PhonePlayer(private val context: Context, private val progress: WatchProgr
         val st = _state.value ?: return
         val lang = (options + embedded.map { SubtitleTrack.Embedded(it) }).firstOrNull { it.key == subtitleKey }?.language
         pending = Pending(subtitleKey, lang, st.audio.firstOrNull { it.id == st.audioId }?.label)
-        val position = p.currentPosition
-        val play = p.playWhenReady
         openJob?.cancel()
-        openJob = scope.launch { load(st.video, position, play) }
+        openJob = scope.launch { load(st.video, null, null) }
     }
 
     private fun subtitleLabelFor(track: SubtitleTrack): String = when (track) {
@@ -299,6 +313,8 @@ class PhonePlayer(private val context: Context, private val progress: WatchProgr
 
     private fun readTracks(tracks: Tracks) {
         val cur = _state.value ?: return
+        // A reload first reports no tracks; keep showing the current choice until the new ones arrive.
+        if (tracks.groups.isEmpty() && pending != null && cur.subtitles.isNotEmpty()) return
         val map = LinkedHashMap<String, Pair<Tracks.Group, Int>>()
         val subs = ArrayList<TrackChoice>()
         val audio = ArrayList<TrackChoice>()
@@ -352,7 +368,7 @@ class PhonePlayer(private val context: Context, private val progress: WatchProgr
                         subs.firstOrNull { c -> trackMap[c.id]?.let { (g, i) -> languageName(g.getTrackFormat(i).language) } == lang }
                     }
             }
-            selectSubtitle(match?.id)
+            select(C.TRACK_TYPE_TEXT, match?.id)
             p.audioLabel?.let { label -> audio.firstOrNull { it.label == label }?.let { selectAudio(it.id) } }
         }
     }
@@ -379,7 +395,10 @@ class PhonePlayer(private val context: Context, private val progress: WatchProgr
     }
 
     /** Chooses a subtitle by [TrackChoice.id]; null turns subtitles off. */
-    fun selectSubtitle(id: String?) = select(C.TRACK_TYPE_TEXT, id)
+    fun selectSubtitle(id: String?) {
+        if (id != _state.value?.subtitleId) { reloadJob?.cancel(); syncKey = null }
+        select(C.TRACK_TYPE_TEXT, id)
+    }
 
     fun selectAudio(id: String) = select(C.TRACK_TYPE_AUDIO, id)
 
@@ -443,7 +462,8 @@ class PhonePlayer(private val context: Context, private val progress: WatchProgr
         pending = null
         options = emptyList()
         embedded = emptyList()
-        cueCache.clear()
+        syncKey = null
+        synchronized(cueCache) { cueCache.clear() }
         return last
     }
 
