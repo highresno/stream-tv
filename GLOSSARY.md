@@ -10,6 +10,8 @@ One row per concept. Code names are generic and stable. UI names can change.
 | Continue watching | WatchProgress | app/.../data/WatchProgress.kt | Saved position per Playable |
 | TV | AirPlayReceiver | core/.../airplay/AirPlayReceiver.kt | An Apple TV found on the network |
 | Pair (PIN) | TvPairing / PairSetup | app/.../tv/TvPairing.kt | One-time pairing; result is AirPlayCredentials |
+| Pairing report | PairingReport / PairingProblem | core/.../airplay/PairingReport.kt | Why pairing failed, and copyable details for the owner to share |
+| Allow Access | AirPlayReceiver.Access | core/.../airplay/AirPlayReceiver.kt | The TV's AirPlay access setting, read from its TXT record |
 | Subtitles | SubtitleTrack | app/.../playback/SubtitleTrack.kt | External .srt, embedded text stream, or picked file |
 | (none) | StreamSession | app/.../playback/StreamSession.kt | Serves one video: DIRECT file or HLS remux |
 | (none) | StreamPlan / DeliveryMode | core/.../stream/StreamPlan.kt | DIRECT, REMUX, REMUX_AUDIO, UNSUPPORTED |

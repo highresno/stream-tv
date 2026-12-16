@@ -3,7 +3,8 @@ package no.highres.streamtv.core.airplay
 import java.util.UUID
 
 class AirPlayException(val reason: Reason, message: String) : Exception(message) {
-    enum class Reason { WRONG_PIN, BUSY, AUTH_FAILED, PROTOCOL, PLAYBACK }
+    /** ACCESS_DENIED: the TV refused us (Allow Access setting). UNREACHABLE: no TCP connection. */
+    enum class Reason { WRONG_PIN, BUSY, AUTH_FAILED, ACCESS_DENIED, UNREACHABLE, PROTOCOL, PLAYBACK }
 }
 
 /** Shared-secret source after pair-verify: control and event channel keys are derived from it. */
@@ -17,6 +18,15 @@ class VerifiedSession(private val sharedSecret: ByteArray) {
  * Pair-setup shows a 4-digit PIN on the TV once; pair-verify runs on every connection.
  */
 object AirPlayPairing {
+    /** 401/403, and RTSP-style 470 "Connection Authorization Required". */
+    private val ACCESS_DENIED_CODES = setOf(401, 403, 470)
+
+    private fun bodyPreview(body: ByteArray): String {
+        if (body.isEmpty()) return ""
+        val text = String(body.copyOf(minOf(body.size, 120)), Charsets.ISO_8859_1)
+        return if (text.all { it == '\n' || it == '\r' || it.code in 32..126 }) " ($text)" else " (${body.size} bytes)"
+    }
+
     private fun headers(hkp: Int) = linkedMapOf(
         "User-Agent" to "AirPlay/320.20",
         "Connection" to "keep-alive",
@@ -27,7 +37,8 @@ object AirPlayPairing {
     private fun post(conn: AirPlayConnection, path: String, body: ByteArray, hkp: Int): Map<Int, ByteArray> {
         val resp = conn.exchange(HttpMessage.request("POST", path, "HTTP/1.1", headers(hkp), body))
         if (resp.statusCode !in 200..299) {
-            throw AirPlayException(AirPlayException.Reason.PROTOCOL, "$path failed with ${resp.statusCode}")
+            val reason = if (resp.statusCode in ACCESS_DENIED_CODES) AirPlayException.Reason.ACCESS_DENIED else AirPlayException.Reason.PROTOCOL
+            throw AirPlayException(reason, "$path failed: ${resp.firstLine}${bodyPreview(resp.body)}")
         }
         val tlv = if (resp.body.isEmpty()) emptyMap() else Tlv8.decode(resp.body)
         tlv[Tlv8.ERROR]?.let { err ->

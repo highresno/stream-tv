@@ -216,7 +216,11 @@ class AirPlayPlayback private constructor(
 
         /** Opens a connection and asks the TV to show a PIN. Finish with [AirPlayPairing.PairSetup.finish]. */
         fun beginPairing(host: String, port: Int): Pair<AirPlayConnection, AirPlayPairing.PairSetup> {
-            val conn = AirPlayConnection(host, port)
+            val conn = try {
+                AirPlayConnection(host, port)
+            } catch (e: java.io.IOException) {
+                throw AirPlayException(AirPlayException.Reason.UNREACHABLE, "connect to $host:$port: ${e.message}").apply { initCause(e) }
+            }
             return try { conn to AirPlayPairing.startPairSetup(conn) } catch (e: Exception) { conn.close(); throw e }
         }
     }

@@ -154,7 +154,7 @@ fun App(vm: MainViewModel, hasFileAccess: Boolean, inPip: Boolean, onGrantAccess
 
         Sheet(tvSheet, onDismiss = vm::closeTvSheet) {
             val p = pair
-            if (p != null) PairSheetContent(p, vm::pinKey, vm::retryPairing)
+            if (p != null) PairSheetContent(p, vm::pinKey, vm::retryPairing, vm::pairDetailsCopied)
             else TvSheetContent(tvs, selectedId, vm::isPaired, vm::pickTv, vm::pickPhone, showPhone = phoneState == null)
         }
 

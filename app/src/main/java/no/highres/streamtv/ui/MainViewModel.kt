@@ -32,6 +32,10 @@ import no.highres.streamtv.data.RecentLink
 import no.highres.streamtv.data.asPlayable
 import no.highres.streamtv.data.isLink
 import no.highres.streamtv.tv.TvPairing
+import no.highres.streamtv.BuildConfig
+import no.highres.streamtv.core.airplay.PairingProblem
+import no.highres.streamtv.core.airplay.PairingReport
+import android.util.Log
 import java.io.File
 
 sealed interface Screen {
@@ -59,7 +63,14 @@ data class UpNext(val episode: Episode, val secondsLeft: Int, val onTv: Boolean)
 
 enum class PairPhase { REQUESTING, ENTERING, CHECKING, DONE, FAILED }
 
-data class PairState(val tv: AirPlayReceiver, val pin: String = "", val phase: PairPhase = PairPhase.REQUESTING, val message: String? = null)
+/** [details] is the copyable pairing report, set only when pairing failed. */
+data class PairState(
+    val tv: AirPlayReceiver,
+    val pin: String = "",
+    val phase: PairPhase = PairPhase.REQUESTING,
+    val message: String? = null,
+    val details: String? = null,
+)
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val graph = app as StreamTvApp
@@ -434,9 +445,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             runCatching { p.begin() }
                 .onSuccess { if (pairing === p) _pair.value = PairState(tv, phase = PairPhase.ENTERING) }
-                .onFailure { if (pairing === p) _pair.value = PairState(tv, phase = PairPhase.FAILED, message = str(R.string.pair_failed, tv.name)) }
+                .onFailure { if (pairing === p) pairingFailed(tv, it) }
         }
     }
+
+    private fun pairingFailed(tv: AirPlayReceiver, e: Throwable) {
+        val details = PairingReport.describe(tv, e, "${BuildConfig.VERSION_NAME} ${BuildConfig.CHANNEL} ${BuildConfig.GIT_SHA.take(7)}")
+        Log.w("StreamTV", details, e)
+        val message = when (PairingReport.problemOf(tv, e)) {
+            PairingProblem.ACCESS -> str(R.string.pair_access, tv.name)
+            PairingProblem.PASSWORD -> str(R.string.pair_password, tv.name)
+            PairingProblem.UNREACHABLE -> str(R.string.pair_failed, tv.name)
+            PairingProblem.OTHER -> str(R.string.pair_other, tv.name)
+        }
+        _pair.value = PairState(tv, phase = PairPhase.FAILED, message = message, details = details)
+    }
+
+    fun pairDetailsCopied() = say(str(R.string.toast_details_copied))
 
     fun retryPairing() { _pair.value?.tv?.let { startPairing(it) } }
 
@@ -467,10 +492,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     say(str(R.string.pair_wrong))
                     startPairing(tv)
                 } else {
-                    _pair.value = PairState(tv, phase = PairPhase.FAILED, message = str(R.string.pair_failed, tv.name))
+                    pairingFailed(tv, e)
                 }
             } catch (e: Exception) {
-                _pair.value = PairState(tv, phase = PairPhase.FAILED, message = str(R.string.pair_failed, tv.name))
+                pairingFailed(tv, e)
             }
         }
     }

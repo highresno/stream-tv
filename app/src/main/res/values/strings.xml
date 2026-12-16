@@ -70,6 +70,11 @@
     <string name="pair_waiting">Asking %1$s for a code …</string>
     <string name="pair_done">Connected to %1$s</string>
     <string name="pair_wrong">Wrong code. The TV is showing a new code.</string>
+    <string name="pair_access">%1$s only lets people in your Home use AirPlay. On the Apple TV, open Settings › AirPlay and HomeKit › Allow Access, pick Anyone on the Same Network, then try again.</string>
+    <string name="pair_password">%1$s asks for an AirPlay password. On the Apple TV, open Settings › AirPlay and HomeKit, turn off Require Password, then try again.</string>
+    <string name="pair_other">%1$s didn\'t accept the pairing. Tap Copy details and share them so it can be fixed.</string>
+    <string name="pair_copy_details">Copy details</string>
+    <string name="toast_details_copied">Details copied</string>
     <string name="pair_failed">Couldn\'t connect to %1$s. Check that the TV is on and try again.</string>
     <string name="key_delete">Delete</string>
     <string name="retry">Try again</string>
