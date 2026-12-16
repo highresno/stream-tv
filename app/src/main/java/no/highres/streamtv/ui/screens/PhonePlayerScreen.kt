@@ -61,11 +61,13 @@ import no.highres.streamtv.ui.SyncSession
 import no.highres.streamtv.ui.UpNext
 import no.highres.streamtv.ui.components.SyncPanel
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import no.highres.streamtv.ui.theme.Radius
 import no.highres.streamtv.ui.components.RoundIconButton
-import no.highres.streamtv.ui.components.Sheet
 import no.highres.streamtv.ui.components.UpNextCard
 import no.highres.streamtv.ui.theme.DarkColors
 import no.highres.streamtv.ui.theme.Icons
@@ -197,7 +199,7 @@ private fun BoxScope.Overlay(st: PhoneState, subtitleSize: SubtitleSize, upNext:
                     if (d != null && d.meta.isNotEmpty()) Text(d.meta, style = Type.small, color = c.muted, maxLines = 1)
                 }
                 if (st.video.item != null) RoundIconButton(Icons.Tv, stringResource(R.string.continue_on_tv), { poke(); a.onContinueOnTv() })
-                RoundIconButton(Icons.Captions, stringResource(R.string.player_menu), { poke(); menu = true })
+                RoundIconButton(Icons.Captions, stringResource(R.string.player_menu), { poke(); menu = true; controls = false })
             }
             TransportRow(st.playing, { poke(); a.onToggle() }, { poke(); a.onSkip(it) }, Modifier.align(Alignment.Center))
             SeekBar(st.positionSec, st.durationSec, st.durationSec > 0, { poke(); a.onSeek(it) }, Modifier.align(Alignment.BottomCenter))
@@ -211,12 +213,27 @@ private fun BoxScope.Overlay(st: PhoneState, subtitleSize: SubtitleSize, upNext:
         )
     }
 
-    Sheet(menu, onDismiss = { menu = false }) {
+    // A small popover over the playing video, without a dark scrim, so subtitle changes show live.
+    if (menu) {
+        BackHandler { menu = false }
+        Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { menu = false } })
+    }
+    AnimatedVisibility(
+        menu, modifier = Modifier.align(Alignment.TopEnd),
+        enter = fadeIn(tween(Motion.STANDARD)), exit = fadeOut(tween(Motion.MICRO)),
+    ) {
+        val shape = RoundedCornerShape(Radius.xl)
+        Column(
+            Modifier.windowInsetsPadding(WindowInsets.safeDrawing).padding(Space.s3).widthIn(max = 340.dp).heightIn(max = 420.dp)
+                .clip(shape).background(Theme.colors.glass).verticalScroll(rememberScrollState()).padding(Space.s4),
+            verticalArrangement = Arrangement.spacedBy(Space.s4),
+        ) {
         PlayerMenuContent(
             st, subtitleSize, a.onSubtitle, a.onAudio, a.onSubtitleSize,
             onSync = { menu = false; controls = false; a.onSync() },
             onFindOnline = { menu = false; a.onFindOnline() },
         )
+        }
     }
 }
 
