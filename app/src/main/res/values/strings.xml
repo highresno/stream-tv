@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- All user-visible labels live here (one place per label). Code names are in GLOSSARY.md. -->
+<resources>
+    <string name="app_name">Stream TV</string>
+
+    <!-- Library -->
+    <string name="section_continue">Continue watching</string>
+    <string name="section_series">TV shows</string>
+    <string name="section_movies">Movies</string>
+    <string name="series_counts">%1$s · %2$s</string>
+    <plurals name="seasons"><item quantity="one">%d season</item><item quantity="other">%d seasons</item></plurals>
+    <plurals name="episodes"><item quantity="one">%d episode</item><item quantity="other">%d episodes</item></plurals>
+    <string name="series_next">Next: %1$s</string>
+    <string name="time_left">%1$s left</string>
+    <string name="empty_title">No movies found</string>
+    <string name="empty_body">Put movies and shows on the phone, for example in Movies or Downloads.</string>
+    <string name="permission_title">Allow access to files</string>
+    <string name="permission_body">Stream TV needs access to all files to find movies and the .srt subtitles next to them.</string>
+    <string name="permission_button">Allow access</string>
+    <string name="badge_subtitles">CC</string>
+    <string name="refresh">Refresh library</string>
+
+    <!-- Series -->
+    <string name="back">Back</string>
+    <string name="season_tab">Season %d</string>
+    <string name="continue_episode">Continue %1$s</string>
+    <string name="play_episode">Play %1$s</string>
+    <string name="watched">Watched</string>
+    <string name="episode_code">S%1$d E%2$d</string>
+    <string name="season_label">Season</string>
+
+    <!-- Film sheet -->
+    <string name="subtitles">Subtitles</string>
+    <string name="subtitles_off">Off</string>
+    <string name="subtitles_off_note_none">No .srt found next to the file</string>
+    <string name="subtitles_off_note">No subtitles</string>
+    <string name="subtitle_found_auto">%1$s · found automatically</string>
+    <string name="subtitle_embedded">Embedded in file</string>
+    <string name="subtitle_image_unsupported">Image-based subtitles in file · not supported</string>
+    <string name="subtitle_picked">Picked file</string>
+    <string name="pick_srt">Choose .srt file</string>
+    <string name="cta_play">Play</string>
+    <string name="cta_play_on">Play on %1$s</string>
+    <string name="cta_resume">Resume from %1$s</string>
+    <string name="cta_resume_on">Resume from %1$s on %2$s</string>
+    <string name="cta_from_start">Play from start</string>
+    <string name="cta_unsupported">Can\'t be played</string>
+    <string name="mode_direct">Plays directly</string>
+    <string name="mode_remux">Repackaged</string>
+    <string name="mode_remux_audio">Audio converted</string>
+    <string name="mode_unsupported">Format not supported</string>
+    <string name="mode_checking">Checking file …</string>
+    <string name="unknown_title">Unknown</string>
+
+    <!-- TV picker and pairing -->
+    <string name="pick_tv">Choose TV</string>
+    <string name="pick_tv_hint">The phone and the TV must be on the same Wi-Fi.</string>
+    <string name="searching_tvs">Looking for TVs …</string>
+    <string name="kind_airplay">Apple TV · AirPlay</string>
+    <string name="kind_airplay_other">AirPlay</string>
+    <string name="status_connected">Selected</string>
+    <string name="status_ready">Ready</string>
+    <string name="status_needs_code">Needs code</string>
+    <string name="pair_title">Enter the code from the TV</string>
+    <string name="pair_body">%1$s is now showing four digits. You only do this once.</string>
+    <string name="pair_waiting">Asking %1$s for a code …</string>
+    <string name="pair_done">Connected to %1$s</string>
+    <string name="pair_wrong">Wrong code. The TV is showing a new code.</string>
+    <string name="pair_failed">Couldn\'t connect to %1$s. Check that the TV is on and try again.</string>
+    <string name="key_delete">Delete</string>
+    <string name="retry">Try again</string>
+
+    <!-- Player -->
+    <string name="close_player">Close player</string>
+    <string name="playing_on">Playing on %1$s</string>
+    <string name="on_tv">On %1$s</string>
+    <string name="connecting_to">Connecting to %1$s …</string>
+    <string name="preparing">Getting the movie ready …</string>
+    <string name="back_10">Back 10 seconds</string>
+    <string name="forward_10">Forward 10 seconds</string>
+    <string name="play">Play</string>
+    <string name="pause">Pause</string>
+    <string name="stop">Stop</string>
+    <string name="subtitle_button">Subtitles: %1$s</string>
+    <string name="position_label">Position in movie</string>
+    <string name="toast_stopped">Playback stopped</string>
+    <string name="toast_connected">Selected %1$s</string>
+    <string name="toast_unsupported">This format can\'t be played without full conversion.</string>
+    <string name="toast_play_failed">Couldn\'t start playback on %1$s: %2$s</string>
+    <string name="toast_ended">Finished: %1$s</string>
+    <string name="toast_no_wifi">Connect the phone to Wi-Fi first.</string>
+    <string name="toast_subtitle_failed">Couldn\'t read the subtitle file.</string>
+
+    <!-- Durations -->
+    <string name="dur_hm">%1$d h %2$d min</string>
+    <string name="dur_m">%1$d min</string>
+
+    <!-- Notification -->
+    <string name="notification_channel">Playback</string>
+</resources>
