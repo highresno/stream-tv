@@ -34,6 +34,12 @@ sealed interface Playable {
     val id: String get() = file.path
 }
 
+/** A web link played like a movie; its address is the path and the key for its position. */
+val Playable.isLink: Boolean get() = file.path.startsWith("http://") || file.path.startsWith("https://")
+
+fun no.highres.streamtv.core.link.VideoLink.asPlayable(): Movie =
+    Movie(VideoFile(url, title, 0, 0, MediaName(title), emptyList()), null)
+
 data class Movie(override val file: VideoFile, val artwork: Artwork?) : Playable {
     val title: String get() = artwork?.title ?: file.name.title
     val year: Int? get() = artwork?.year ?: file.name.year

@@ -32,13 +32,21 @@ sealed interface SubtitleTrack {
         override val language: String? get() = null
     }
 
+    /** A subtitle downloaded from OpenSubtitles, kept in app storage for this video. */
+    data class Downloaded(val path: String, override val language: String?, val release: String) : SubtitleTrack {
+        override val key get() = "online:$path"
+    }
+
     companion object {
         /** The key of an external or picked track inside a player's track id (which may carry a prefix), or null. */
         fun sideloadedKey(trackId: String?): String? {
             if (trackId == null) return null
-            val at = listOf("file:", "picked:").map { trackId.indexOf(it) }.filter { it >= 0 }.minOrNull() ?: return null
-            return trackId.substring(at)
+            val at = listOf("file:", "picked:", "online:", SHIFTED).map { trackId.indexOf(it) }.filter { it >= 0 }.minOrNull() ?: return null
+            return trackId.substring(at).removePrefix(SHIFTED)
         }
+
+        /** Id prefix of an embedded subtitle that was copied out to a file to shift its timing. */
+        const val SHIFTED = "shifted:"
     }
 }
 
@@ -47,6 +55,7 @@ class SubtitleLoader(private val cacheDir: File) {
     fun cues(videoPath: String, track: SubtitleTrack): List<Cue> = when (track) {
         is SubtitleTrack.External -> Subtitles.parse(Subtitles.decode(File(track.file.path).readBytes()))
         is SubtitleTrack.Picked -> Subtitles.parse(Subtitles.decode(File(track.path).readBytes()))
+        is SubtitleTrack.Downloaded -> Subtitles.parse(Subtitles.decode(File(track.path).readBytes()))
         is SubtitleTrack.Embedded -> Subtitles.parse(extract(videoPath, track.stream.index).readText())
     }
 

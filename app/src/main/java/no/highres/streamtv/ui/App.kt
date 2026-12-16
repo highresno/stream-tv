@@ -33,6 +33,9 @@ import no.highres.streamtv.ui.components.PrimaryButton
 import no.highres.streamtv.ui.components.Sheet
 import no.highres.streamtv.ui.components.Toast
 import no.highres.streamtv.ui.screens.FilmSheetContent
+import no.highres.streamtv.ui.screens.FindSheetContent
+import no.highres.streamtv.ui.screens.LinkSheetContent
+import no.highres.streamtv.ui.components.SyncPanel
 import no.highres.streamtv.ui.screens.LibraryScreen
 import no.highres.streamtv.ui.screens.MiniPlayer
 import no.highres.streamtv.ui.screens.PairSheetContent
@@ -71,6 +74,11 @@ fun App(vm: MainViewModel, hasFileAccess: Boolean, inPip: Boolean, onGrantAccess
     val phonePlayer by vm.phonePlayer.collectAsState()
     val upNext by vm.upNext.collectAsState()
     val subtitleSize by vm.subtitleSize.collectAsState()
+    val sync by vm.sync.collectAsState()
+    val find by vm.finder.state.collectAsState()
+    val linkSheet by vm.linkSheet.collectAsState()
+    val recentLinks by vm.recentLinks.collectAsState()
+    val phoneSync = sync?.takeIf { !it.onTv }
 
     val selectedTv = tvs.firstOrNull { it.id == selectedId }
     val onPhone = selectedId == null
@@ -81,7 +89,7 @@ fun App(vm: MainViewModel, hasFileAccess: Boolean, inPip: Boolean, onGrantAccess
     val phoneState = phone
     if (inPip && phoneState != null) {
         // Picture-in-picture shows only the video.
-        PhonePlayerScreen(phoneState, phonePlayer, true, subtitleSize, upNext, phoneActions(vm))
+        PhonePlayerScreen(phoneState, phonePlayer, true, subtitleSize, upNext, null, phoneActions(vm))
         return
     }
 
@@ -92,7 +100,7 @@ fun App(vm: MainViewModel, hasFileAccess: Boolean, inPip: Boolean, onGrantAccess
             when (val s = screen) {
                 Screen.Library -> LibraryScreen(
                     library, progress, tvLabel, onPhone, onPhone || selectedTv != null, vm::nextEpisode,
-                    onTv = vm::openTvSheet, onRefresh = vm::refreshLibrary, onOpen = vm::openFilm, onShow = vm::openSeries, bottomPadding = bottomPad,
+                    onTv = vm::openTvSheet, onRefresh = vm::refreshLibrary, onLink = vm::openLinkSheet, onOpen = vm::openFilm, onShow = vm::openSeries, bottomPadding = bottomPad,
                     corner = { UpdateButton(updateUi, updatesOpen) { if (updatesOpen) updatesOpen = false else openUpdates() } },
                 )
                 is Screen.Series -> {
@@ -121,6 +129,7 @@ fun App(vm: MainViewModel, hasFileAccess: Boolean, inPip: Boolean, onGrantAccess
                     cur, cur.subtitle?.let { vm.subtitleLabel(it) } ?: stringResource(R.string.subtitles_off),
                     onClose = vm::closePlayer, onTv = vm::openTvSheet, onToggle = vm::togglePlay, onSkip = vm::skip,
                     onSeek = vm::seekTo, onSubtitle = vm::cycleSubtitle, onStop = vm::stop,
+                    onSync = { vm.openSync(onTv = true) }, onFindOnline = vm::findForTv,
                 )
             }
         }
@@ -132,13 +141,13 @@ fun App(vm: MainViewModel, hasFileAccess: Boolean, inPip: Boolean, onGrantAccess
             )
         }
 
-        phoneState?.let { PhonePlayerScreen(it, phonePlayer, false, subtitleSize, upNext, phoneActions(vm)) }
+        phoneState?.let { PhonePlayerScreen(it, phonePlayer, false, subtitleSize, upNext, phoneSync, phoneActions(vm)) }
 
         Sheet(film != null && !tvSheet, onDismiss = vm::closeFilm) {
             film?.let { f ->
                 FilmSheetContent(
                     f, selectedTv?.name, onPhone, vm.resumePosition(f.item), vm::subtitleLabel,
-                    onSubtitle = vm::chooseSubtitle, onPickFile = onPickSubtitle, onPlay = { vm.play(it) },
+                    onSubtitle = vm::chooseSubtitle, onPickFile = onPickSubtitle, onFindOnline = vm::findForFilm, onPlay = { vm.play(it) },
                 )
             }
         }
@@ -147,6 +156,31 @@ fun App(vm: MainViewModel, hasFileAccess: Boolean, inPip: Boolean, onGrantAccess
             val p = pair
             if (p != null) PairSheetContent(p, vm::pinKey, vm::retryPairing)
             else TvSheetContent(tvs, selectedId, vm::isPaired, vm::pickTv, vm::pickPhone, showPhone = phoneState == null)
+        }
+
+        // The TV remote has no video to keep clear, so its sync panel is a sheet.
+        Sheet(sync?.onTv == true && np != null, onDismiss = vm::closeSync) {
+            val s = sync
+            val cur = np
+            if (s != null && cur != null) {
+                SyncPanel(
+                    s.cues, cur.subtitleOffsetMs, vm::syncPositionMs, vm::setSubtitleOffset, vm::closeSync,
+                    note = stringResource(R.string.sync_tv_note),
+                )
+            }
+        }
+
+        Sheet(linkSheet, onDismiss = vm::closeLinkSheet) {
+            LinkSheetContent(recentLinks, progress, vm::playLink, vm::playRecent)
+        }
+
+        Sheet(find != null, onDismiss = vm.finder::close) {
+            find?.let { f ->
+                FindSheetContent(f, vm.finder.signedInAs, vm.finder::download, vm.finder::signIn, vm.finder::cancelSignIn) {
+                    vm.finder.signOut()
+                    vm.finder.close()
+                }
+            }
         }
 
         Toast(toast, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = Space.s5))
@@ -160,6 +194,8 @@ private fun phoneActions(vm: MainViewModel) = PhonePlayerActions(
     onClose = vm::closePhone, onToggle = vm::togglePhone, onSkip = vm::skipPhone, onSeek = vm::seekPhone,
     onSubtitle = vm::phoneSubtitle, onAudio = vm::phoneAudio, onSubtitleSize = vm::setSubtitleSize,
     onContinueOnTv = vm::continueOnTv, onPlayNext = vm::playUpNext, onCancelNext = vm::cancelUpNext,
+    onSync = { vm.openSync(onTv = false) }, onFindOnline = vm::findForPhone,
+    onSyncOffset = vm::setSubtitleOffset, onSyncDone = vm::closeSync, syncPositionMs = vm::syncPositionMs,
 )
 
 @Composable

@@ -16,5 +16,6 @@ kotlin {
 dependencies {
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.bouncycastle)
+    implementation(libs.kotlinx.serialization.json)
     testImplementation(libs.junit)
 }

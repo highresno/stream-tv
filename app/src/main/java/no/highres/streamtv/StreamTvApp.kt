@@ -2,6 +2,10 @@ package no.highres.streamtv
 
 import android.app.Application
 import no.highres.streamtv.data.LibraryRepository
+import no.highres.streamtv.data.OnlineSubtitleFiles
+import no.highres.streamtv.data.OpenSubtitlesClient
+import no.highres.streamtv.data.RecentLinks
+import no.highres.streamtv.data.SubtitleOffsets
 import no.highres.streamtv.data.Settings
 import no.highres.streamtv.data.Tmdb
 import no.highres.streamtv.data.WatchProgress
@@ -22,6 +26,9 @@ class StreamTvApp : Application() {
     lateinit var playback: PlaybackController private set
     lateinit var updater: Updater private set
     lateinit var phone: PhonePlayer private set
+    lateinit var openSubtitles: OpenSubtitlesClient private set
+    lateinit var onlineFiles: OnlineSubtitleFiles private set
+    lateinit var recentLinks: RecentLinks private set
 
     override fun onCreate() {
         super.onCreate()
@@ -32,8 +39,12 @@ class StreamTvApp : Application() {
         tmdb = Tmdb(this, BuildConfig.TMDB_TOKEN)
         library = LibraryRepository(this, tmdb, progress)
         discovery = TvDiscovery(this)
-        playback = PlaybackController(this, settings, progress)
-        phone = PhonePlayer(this, progress)
+        val offsets = SubtitleOffsets(this)
+        onlineFiles = OnlineSubtitleFiles(this)
+        openSubtitles = OpenSubtitlesClient(this, BuildConfig.OPENSUBTITLES_API_KEY)
+        recentLinks = RecentLinks(this)
+        playback = PlaybackController(this, settings, progress, offsets, onlineFiles)
+        phone = PhonePlayer(this, progress, offsets)
         updater = Updater(
             this,
             isPlaying = { playback.state.value != null || phone.state.value != null },
