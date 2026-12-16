@@ -57,7 +57,13 @@ import kotlinx.coroutines.delay
 import no.highres.streamtv.R
 import no.highres.streamtv.data.SubtitleSize
 import no.highres.streamtv.playback.PhoneState
+import no.highres.streamtv.ui.SyncSession
 import no.highres.streamtv.ui.UpNext
+import no.highres.streamtv.ui.components.SyncPanel
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import no.highres.streamtv.ui.theme.Radius
 import no.highres.streamtv.ui.components.RoundIconButton
 import no.highres.streamtv.ui.components.Sheet
 import no.highres.streamtv.ui.components.UpNextCard
@@ -81,17 +87,39 @@ class PhonePlayerActions(
     val onContinueOnTv: () -> Unit,
     val onPlayNext: () -> Unit,
     val onCancelNext: () -> Unit,
+    val onSync: () -> Unit,
+    val onFindOnline: () -> Unit,
+    val onSyncOffset: (Long) -> Unit,
+    val onSyncDone: () -> Unit,
+    val syncPositionMs: () -> Long,
 )
 
 /** Full-screen video on the phone. Always dark, since it sits on video. */
 @Composable
-fun PhonePlayerScreen(st: PhoneState, player: Player?, inPip: Boolean, subtitleSize: SubtitleSize, upNext: UpNext?, actions: PhonePlayerActions) {
+fun PhonePlayerScreen(
+    st: PhoneState,
+    player: Player?,
+    inPip: Boolean,
+    subtitleSize: SubtitleSize,
+    upNext: UpNext?,
+    sync: SyncSession?,
+    actions: PhonePlayerActions,
+) {
     CompositionLocalProvider(LocalColors provides DarkColors) {
         FullscreenEffect(keepScreenOn = st.playing)
         BackHandler(onBack = actions.onClose)
         Box(Modifier.fillMaxSize().background(Theme.colors.video)) {
             VideoSurface(player, subtitleSize)
             if (!inPip) Overlay(st, subtitleSize, upNext, actions)
+            if (!inPip && sync != null) {
+                // At the top, so the subtitles at the bottom stay visible while you adjust.
+                val shape = RoundedCornerShape(Radius.xl)
+                SyncPanel(
+                    sync.cues, st.subtitleOffsetMs, actions.syncPositionMs, actions.onSyncOffset, actions.onSyncDone,
+                    Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(Space.s3)
+                        .widthIn(max = 520.dp).clip(shape).background(Theme.colors.glass).padding(Space.s4),
+                )
+            }
         }
     }
 }
@@ -184,7 +212,11 @@ private fun BoxScope.Overlay(st: PhoneState, subtitleSize: SubtitleSize, upNext:
     }
 
     Sheet(menu, onDismiss = { menu = false }) {
-        PlayerMenuContent(st, subtitleSize, a.onSubtitle, a.onAudio, a.onSubtitleSize)
+        PlayerMenuContent(
+            st, subtitleSize, a.onSubtitle, a.onAudio, a.onSubtitleSize,
+            onSync = { menu = false; controls = false; a.onSync() },
+            onFindOnline = { menu = false; a.onFindOnline() },
+        )
     }
 }
 

@@ -66,6 +66,7 @@ fun LibraryScreen(
     nextEpisode: (Show) -> Episode?,
     onTv: () -> Unit,
     onRefresh: () -> Unit,
+    onLink: () -> Unit,
     onOpen: (Playable) -> Unit,
     onShow: (Show) -> Unit,
     bottomPadding: androidx.compose.ui.unit.Dp,
@@ -81,7 +82,7 @@ fun LibraryScreen(
         verticalArrangement = Arrangement.spacedBy(Space.s4),
     ) {
         item(span = { GridItemSpan(3) }) {
-            Header(tvLabel ?: stringResource(R.string.pick_tv), onPhone, tvReady, onTv, onRefresh, corner)
+            Header(tvLabel ?: stringResource(R.string.pick_tv), onPhone, tvReady, onTv, onRefresh, onLink, corner)
         }
         if (continueItems.isNotEmpty()) {
             item(span = { GridItemSpan(3) }) {
@@ -129,7 +130,7 @@ private fun continueWatching(library: Library, progress: Map<String, Progress>):
 }
 
 @Composable
-private fun Header(tvLabel: String, onPhone: Boolean, tvReady: Boolean, onTv: () -> Unit, onRefresh: () -> Unit, corner: @Composable () -> Unit) {
+private fun Header(tvLabel: String, onPhone: Boolean, tvReady: Boolean, onTv: () -> Unit, onRefresh: () -> Unit, onLink: () -> Unit, corner: @Composable () -> Unit) {
     val c = Theme.colors
     Row(
         Modifier.fillMaxWidth().padding(top = Space.s2, bottom = Space.s3),
@@ -137,6 +138,7 @@ private fun Header(tvLabel: String, onPhone: Boolean, tvReady: Boolean, onTv: ()
         horizontalArrangement = Arrangement.spacedBy(Space.s2),
     ) {
         Text(stringResource(R.string.app_name), style = Type.titleLg, color = c.text, modifier = Modifier.weight(1f))
+        RoundIconButton(Icons.Link, stringResource(R.string.play_link), onLink, iconSize = 18.dp, tint = c.muted)
         RoundIconButton(Icons.FolderSync, stringResource(R.string.refresh), onRefresh, iconSize = 18.dp, tint = c.muted)
         val shape = CircleShape
         Row(

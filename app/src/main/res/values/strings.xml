@@ -165,4 +165,61 @@
     <string name="update_opening">Opening %1$s</string>
     <string name="update_history">Update history</string>
     <string name="update_notification_channel">App updates</string>
+    <!-- Subtitle sync -->
+    <string name="sync_subtitles">Sync subtitles</string>
+    <string name="sync_title">Subtitle timing</string>
+    <string name="sync_in_sync">No offset</string>
+    <string name="sync_later">%1$s s later</string>
+    <string name="sync_earlier">%1$s s earlier</string>
+    <string name="sync_earlier_button">Earlier</string>
+    <string name="sync_later_button">Later</string>
+    <string name="sync_minus_1s">−1 s</string>
+    <string name="sync_plus_1s">+1 s</string>
+    <string name="sync_reset">Reset</string>
+    <string name="sync_done">Done</string>
+    <string name="sync_heard_now">I just heard this line</string>
+    <string name="sync_line_hint">Pick the line you hear, then tap the button the moment it is spoken.</string>
+    <string name="sync_prev_line">Previous line</string>
+    <string name="sync_next_line">Next line</string>
+    <string name="sync_tv_note">The TV picks up the new timing a few seconds after your last change.</string>
+    <string name="sync_needs_subtitle">Choose a text subtitle first.</string>
+    <string name="sync_no_line">No subtitle lines</string>
+
+    <!-- Find subtitles online -->
+    <string name="find_online">Find subtitles online</string>
+    <string name="find_title">Subtitles from OpenSubtitles</string>
+    <string name="find_searching">Searching…</string>
+    <string name="find_none">No Norwegian or English subtitles found.</string>
+    <string name="find_exact">Made for this file</string>
+    <string name="find_downloads">%1$d downloads</string>
+    <string name="find_no_key">Online search isn\'t set up in this build. Add the OPENSUBTITLES_API_KEY secret to the repository.</string>
+    <string name="find_network">Couldn\'t reach OpenSubtitles. Check the connection and try again.</string>
+    <string name="find_bad_login">Wrong username or password.</string>
+    <string name="find_quota">No downloads left today.</string>
+    <string name="find_quota_reset">No downloads left today. Resets in %1$s.</string>
+    <string name="find_sign_in_title">Sign in to OpenSubtitles</string>
+    <string name="find_sign_in_body">Downloading needs your free opensubtitles.com account. Searching doesn\'t.</string>
+    <string name="find_username">Username</string>
+    <string name="find_password">Password</string>
+    <string name="find_sign_in">Sign in and download</string>
+    <string name="find_cancel">Cancel</string>
+    <string name="find_signed_in_as">Signed in as %1$s</string>
+    <string name="find_sign_out">Sign out</string>
+    <string name="subtitle_downloaded">Downloaded subtitle</string>
+    <string name="subtitle_online_note">Downloaded</string>
+    <string name="toast_downloaded">Subtitle downloaded.</string>
+    <string name="toast_downloaded_left">Subtitle downloaded. %1$d downloads left today.</string>
+
+    <!-- Play a link -->
+    <string name="play_link">Play a link</string>
+    <string name="link_title">Play a video link</string>
+    <string name="link_body">Paste a direct link to a video file (MP4, MKV, WebM) or a stream (.m3u8, .mpd). You can also share a link to Stream TV from your browser.</string>
+    <string name="link_hint">https://…</string>
+    <string name="link_paste">Paste</string>
+    <string name="link_play">Play</string>
+    <string name="link_recent">Recent links</string>
+    <string name="link_resume_at">Resume at %1$s</string>
+    <string name="toast_not_a_link">That doesn\'t look like a web address.</string>
+    <string name="toast_link_on_phone">The TV can\'t play this kind of link, so it plays here.</string>
+    <string name="toast_link_tv_unsupported">The TV can only play MP4 and .m3u8 links.</string>
 </resources>
