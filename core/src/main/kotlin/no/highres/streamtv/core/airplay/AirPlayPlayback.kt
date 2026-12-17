@@ -14,6 +14,8 @@ data class PlaybackInfo(
     val error: String? = null,
     /** True once the TV reports anything about a loaded item. A live (EVENT) playlist can report no duration. */
     val hasMedia: Boolean = duration > 0.0 || readyToPlay,
+    /** The TV's answer in short form, for playback reports. */
+    val raw: String = "",
 ) {
     val isPlaying: Boolean get() = rate > 0.0
 }
@@ -145,7 +147,7 @@ class AirPlayPlayback private constructor(
             Thread.sleep(1000)
             resp = http("POST", "/play", Bplist.encode(body))
         }
-        if (resp.statusCode !in 200..299) throw AirPlayException(AirPlayException.Reason.PLAYBACK, "play failed with ${resp.statusCode}")
+        if (resp.statusCode !in 200..299) throw AirPlayException(AirPlayException.Reason.PLAYBACK, "play failed: ${resp.firstLine}")
         runCatching { rtsp("PUT", "/setProperty?isInterestedInDateRange", mapOf("value" to true)) }
         runCatching { rtsp("PUT", "/setProperty?actionAtItemEnd", mapOf("value" to 0)) }
         rtsp("POST", "/rate?value=1.000000")
@@ -171,7 +173,15 @@ class AirPlayPlayback private constructor(
             readyToPlay = m["readyToPlay"] == true || (m["readyToPlay"] as? Number)?.toInt() == 1,
             error = err,
             hasMedia = "duration" in m, // as pyatv: the key is there once an item is loaded
+            raw = "${resp.statusCode} " + m.entries.sortedBy { it.key }.joinToString(" ") { (k, v) -> "$k=${short(v)}" },
         )
+    }
+
+    private fun short(v: Any?): String = when (v) {
+        is Map<*, *> -> v.entries.joinToString(",", "{", "}") { "${it.key}=${short(it.value)}" }
+        is List<*> -> "[${v.size}]"
+        is Double -> String.format(java.util.Locale.US, "%.1f", v)
+        else -> v.toString().take(60)
     }
 
     fun stop() {

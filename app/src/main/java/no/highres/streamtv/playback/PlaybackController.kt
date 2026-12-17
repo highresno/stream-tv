@@ -18,7 +18,12 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import no.highres.streamtv.BuildConfig
 import no.highres.streamtv.R
+import no.highres.streamtv.core.airplay.PlaybackReport
+import no.highres.streamtv.core.airplay.TvCapabilities
+import no.highres.streamtv.core.airplay.TvVideoProblem
+import no.highres.streamtv.core.stream.VideoStream
 import no.highres.streamtv.core.airplay.AirPlayException
 import no.highres.streamtv.core.airplay.AirPlayPlayback
 import no.highres.streamtv.core.airplay.AirPlayReceiver
@@ -46,6 +51,12 @@ data class FileDescription(
 )
 
 enum class Stage { PREPARING, CONNECTING, PLAYING }
+
+/** Playback on the TV failed in a way worth explaining; [details] is the copyable report. */
+data class PlaybackProblem(val tvName: String, val message: String, val details: String?)
+
+/** Thrown when we know up front that the TV can't show the picture. */
+private class TvCantPlay(val text: String) : Exception(text)
 
 data class NowPlaying(
     val item: Playable,
@@ -86,6 +97,37 @@ class PlaybackController(
     private val _finished = MutableSharedFlow<NowPlaying>(extraBufferCapacity = 1)
     /** Playback on the TV that ran to the end (not stopped by the user). */
     val finished: SharedFlow<NowPlaying> = _finished
+    private val _problem = MutableStateFlow<PlaybackProblem?>(null)
+    val problem: StateFlow<PlaybackProblem?> = _problem
+    /** Timeline of the current TV playback, for [problem]. */
+    @Volatile private var report: PlaybackReport? = null
+
+    fun dismissProblem() { _problem.value = null }
+
+    private fun newReport(item: Playable, tv: AirPlayReceiver): PlaybackReport {
+        val header = "Stream TV ${BuildConfig.VERSION_NAME} ${BuildConfig.CHANNEL} ${BuildConfig.GIT_SHA.take(7)} – TV playback\n" +
+            "TV: ${tv.name}, model ${tv.model.ifEmpty { "?" }}, tvOS ${tv.txt["osvers"] ?: "?"}, ${tv.host}:${tv.port}\n" +
+            "File: ${item.file.name.title} (${item.file.sizeBytes / 1_000_000} MB)"
+        return PlaybackReport(header).also { r ->
+            report = r
+            server.onRequest = { line -> r.note("TV: $line") }
+        }
+    }
+
+    private fun fail(tv: AirPlayReceiver, message: String, outcome: String) {
+        val details = report?.describe(outcome)
+        details?.let { android.util.Log.w("StreamTV", it) }
+        _problem.value = PlaybackProblem(tv.name, message, details)
+    }
+
+    private fun cantPlayText(tv: AirPlayReceiver, v: VideoStream, why: TvVideoProblem): String {
+        val model = TvCapabilities.label(tv.model) ?: tv.model
+        return when (why) {
+            TvVideoProblem.HEVC -> context.getString(R.string.tv_cant_hevc, tv.name, model)
+            TvVideoProblem.RESOLUTION -> context.getString(R.string.tv_cant_resolution, tv.name, model, v.width, v.height)
+            TvVideoProblem.TEN_BIT_H264 -> context.getString(R.string.tv_cant_10bit)
+        }
+    }
 
     private var session: StreamSession? = null
     private var receiver: AirPlayPlayback? = null
@@ -123,6 +165,8 @@ class PlaybackController(
         connectSessionService()
         val a = Attempt()
         attempt = a
+        _problem.value = null
+        val r0 = newReport(item, tv)
         if (item.isLink) return playLink(gen, a, item, tv, startSec)
         // Never cancelled: the blocking AirPlay calls cannot be interrupted, so the attempt
         // checks [Attempt.cancelled] instead and hands what it owns to teardown.
@@ -130,7 +174,11 @@ class PlaybackController(
             try {
                 val info = MediaProbe.probe(item.file.path, item.file.sizeBytes) ?: error("could not read file")
                 val plan = StreamPlan.choose(info, needsSubtitles = subtitle != null)
+                r0.note("File: ${info.container}, ${"%.0f".format(info.durationSec)} s, video ${info.video?.let { "${it.codec} ${it.tag} ${it.width}x${it.height}${if (it.tenBit) " 10-bit" else ""}" }}, " +
+                    "audio ${info.audio.joinToString { "${it.codec} ${it.channels}ch${if (it.isDefault) "*" else ""}" }}")
+                r0.note("Plan: ${plan.mode}, audio ${plan.audioAction}, start ${"%.1f".format(startSec)} s, subtitles ${subtitle != null}")
                 if (plan.mode == DeliveryMode.UNSUPPORTED) throw UnsupportedOperationException()
+                info.video?.let { v -> TvCapabilities.problem(tv, v)?.let { throw TvCantPlay(cantPlayText(tv, v, it)) } }
                 val cues = subtitle?.let { runCatching { SubtitleSync.shift(subtitleLoader.cues(item.file.path, it), offset) }.getOrElse { say(R.string.toast_subtitle_failed); null } }
                 if (a.cancelled) return@launch
                 val sess = StreamSession(server, workRoot, item.file.path, info, plan)
@@ -139,12 +187,14 @@ class PlaybackController(
                 onMain(gen) { if (info.durationSec > 0) _state.value = _state.value?.copy(durationSec = info.durationSec) }
                 val label = subtitle?.let { subtitleLabel(it) }
                 val startAt = sess.start(startSec, cues, label, subtitle?.language)
+                r0.note("Stream ready: HLS ${sess.isHls}, keyframe ${"%.2f".format(sess.offsetSec)} s, TV starts at ${"%.2f".format(startAt)} s")
                 if (a.cancelled) return@launch
                 if (!onMain(gen) { session = sess; _state.value = _state.value?.copy(stage = Stage.CONNECTING) }) return@launch
                 val creds = settings.credentials(tv.id) ?: throw AirPlayException(AirPlayException.Reason.AUTH_FAILED, "not paired")
                 val r = withContext(airplay) {
-                    AirPlayPlayback.start(tv.host, tv.port, creds, startAt) { ip -> "http://$ip:${server.port}${sess.urlPath}" }
+                    AirPlayPlayback.start(tv.host, tv.port, creds, startAt) { ip -> "http://$ip:${server.port}${sess.urlPath}".also { r0.note("Play $it") } }
                 }
+                r0.note("TV accepted /play")
                 a.receiver = r
                 if (a.cancelled) { withContext(airplay) { runCatching { r.stop() } }; return@launch }
                 onMain(gen) {
@@ -154,12 +204,15 @@ class PlaybackController(
                 }
             } catch (e: UnsupportedOperationException) {
                 onMain(gen) { teardown(false); _state.value = null; say(R.string.toast_unsupported) }
+            } catch (e: TvCantPlay) {
+                onMain(gen) { teardown(false); _state.value = null; fail(tv, e.text, "Refused before playing: ${e.text}") }
             } catch (e: Exception) {
                 if (a.cancelled) return@launch
+                r0.note("Failed: ${e.javaClass.simpleName}: ${e.message}")
                 onMain(gen) {
                     teardown(false)
                     _state.value = null
-                    say(R.string.toast_play_failed, tv.name, e.message ?: e.javaClass.simpleName)
+                    fail(tv, context.getString(R.string.toast_play_failed, tv.name, e.message ?: e.javaClass.simpleName), "Failed to start")
                 }
             }
         }
@@ -167,6 +220,7 @@ class PlaybackController(
 
     /** A web link: the TV fetches the address itself (HLS or MP4), so there is no stream session on the phone. */
     private fun playLink(gen: Int, a: Attempt, item: Playable, tv: AirPlayReceiver, startSec: Double) {
+        val r0 = report ?: newReport(item, tv)
         scope.launch(Dispatchers.IO) {
             try {
                 if (!onMain(gen) { _state.value = _state.value?.copy(stage = Stage.CONNECTING) }) return@launch
@@ -181,10 +235,11 @@ class PlaybackController(
                 }
             } catch (e: Exception) {
                 if (a.cancelled) return@launch
+                r0.note("Failed: ${e.javaClass.simpleName}: ${e.message}")
                 onMain(gen) {
                     teardown(false)
                     _state.value = null
-                    say(R.string.toast_play_failed, tv.name, e.message ?: e.javaClass.simpleName)
+                    fail(tv, context.getString(R.string.toast_play_failed, tv.name, e.message ?: e.javaClass.simpleName), "Failed to start")
                 }
             }
         }
@@ -200,16 +255,23 @@ class PlaybackController(
         var missing = 0
         var tick = 0
         var waited = 0
+        var lastRaw = ""
         while (scope.isActive && gen == generation) {
             delay(1000)
             val r = receiver ?: return
             val s = session
             if (s == null && !(_state.value?.item?.isLink ?: false)) return
-            val info = runCatching { withContext(airplay) { r.playbackInfo() } }.getOrNull()
+            val result = runCatching { withContext(airplay) { r.playbackInfo() } }
+            val info = result.getOrNull()
             if (gen != generation) return
             val cur = _state.value ?: return
+            // Log the TV's answers until it plays, without repeating the same answer.
+            if (!seenMedia || info?.hasMedia != true) {
+                val raw = info?.raw ?: "no answer: ${result.exceptionOrNull()?.message}"
+                if (raw != lastRaw) { report?.note("playback-info $raw"); lastRaw = raw }
+            }
             if (info == null || info.error != null) {
-                if (++missing >= 3 || info?.error != null) return finish(gen, cur)
+                if (++missing >= 3 || info?.error != null) return finish(gen, cur, failed = !seenMedia || info?.error != null, why = info?.error)
                 continue
             }
             if (info.hasMedia) {
@@ -225,16 +287,23 @@ class PlaybackController(
                 }
             } else if (seenMedia && ++missing >= 3) {
                 return finish(gen, cur)
-            } else if (!seenMedia && ++waited >= 45) {
+            } else if (!seenMedia && ++waited >= NEVER_LOADED_SEC) {
                 // The TV never loaded the video and said nothing about why.
-                return finish(gen, cur)
+                return finish(gen, cur, failed = true, why = "never loaded the video in $NEVER_LOADED_SEC s")
             }
         }
     }
 
     /** The TV stopped on its own (ended, or the remote's Menu button). */
-    private fun finish(gen: Int, cur: NowPlaying) {
+    private fun finish(gen: Int, cur: NowPlaying, failed: Boolean = false, why: String? = null) {
         if (gen != generation) return
+        if (failed) {
+            generation++
+            teardown(false)
+            _state.value = null
+            fail(cur.tv, context.getString(R.string.tv_never_loaded, cur.tv.name), "TV gave up: ${why ?: "stopped answering"}")
+            return
+        }
         progress.save(cur.item.id, cur.positionSec, cur.durationSec)
         val nearEnd = cur.durationSec > 0 && cur.durationSec - cur.positionSec < 180
         generation++
@@ -376,6 +445,8 @@ class PlaybackController(
     private companion object {
         /** Restarting the TV stream takes a few seconds, so wait a little longer for the last press. */
         const val TV_RELOAD_DELAY_MS = 1500L
+        /** How long the TV may show its spinner before we give up (it reports nothing meanwhile). */
+        const val NEVER_LOADED_SEC = 90
     }
 
     private class Attempt {

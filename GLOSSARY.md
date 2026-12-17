@@ -11,6 +11,8 @@ One row per concept. Code names are generic and stable. UI names can change.
 | TV | AirPlayReceiver | core/.../airplay/AirPlayReceiver.kt | An Apple TV found on the network |
 | Pair (PIN) | TvPairing / PairSetup | app/.../tv/TvPairing.kt | One-time pairing; result is AirPlayCredentials |
 | Pairing report | PairingReport / PairingProblem | core/.../airplay/PairingReport.kt | Why pairing failed, and copyable details for the owner to share |
+| Playback report | PlaybackReport / PlaybackProblem | core/.../airplay/PlaybackReport.kt | Timeline of one TV playback (stream, TV requests, playback-info), copyable when it fails |
+| TV limits | TvCapabilities / TvVideoProblem | core/.../airplay/TvCapabilities.kt | What an Apple TV model can decode (Apple TV HD: no HEVC, max 1080p) |
 | Allow Access | AirPlayReceiver.Access | core/.../airplay/AirPlayReceiver.kt | The TV's AirPlay access setting, read from its TXT record |
 | Subtitles | SubtitleTrack | app/.../playback/SubtitleTrack.kt | External .srt, embedded text stream, or picked file |
 | (none) | StreamSession | app/.../playback/StreamSession.kt | Serves one video: DIRECT file or HLS remux |
