@@ -35,6 +35,9 @@ class MediaServer(bindAddress: InetAddress? = null) : Closeable {
 
     val port: Int get() = server.localPort
 
+    /** Called after each response: "GET /path 206 bytes=0-99" style lines, for playback reports. */
+    @Volatile var onRequest: ((String) -> Unit)? = null
+
     init {
         pool.execute {
             while (running) {
@@ -104,27 +107,37 @@ class MediaServer(bindAddress: InetAddress? = null) : Closeable {
     }
 
     private fun respond(req: Request, out: OutputStream, keepAlive: Boolean) {
+        val (status, bytes) = answer(req, out, keepAlive)
+        onRequest?.let { log ->
+            val range = req.headers["range"]?.let { " $it" } ?: ""
+            runCatching { log("${req.method} ${req.path}$range -> $status, $bytes bytes") }
+        }
+    }
+
+    /** Writes the response; returns its status and body length. */
+    private fun answer(req: Request, out: OutputStream, keepAlive: Boolean): Pair<Int, Long> {
         val head = req.method == "HEAD"
-        if (req.method != "GET" && !head) return writeStatus(out, 405, "Method Not Allowed", keepAlive)
-        val (route, rest) = resolve(req.path) ?: return writeStatus(out, 404, "Not Found", keepAlive)
-        when (route) {
+        if (req.method != "GET" && !head) { writeStatus(out, 405, "Method Not Allowed", keepAlive); return 405 to 0L }
+        val (route, rest) = resolve(req.path) ?: run { writeStatus(out, 404, "Not Found", keepAlive); return 404 to 0L }
+        return when (route) {
             is Route.TextRoute -> {
-                val text = route.text() ?: return writeStatus(out, 404, "Not Found", keepAlive)
+                val text = route.text() ?: run { writeStatus(out, 404, "Not Found", keepAlive); return 404 to 0L }
                 val bytes = text.toByteArray(Charsets.UTF_8)
                 writeHeaders(out, 200, "OK", route.contentType, bytes.size.toLong(), keepAlive, cache = false)
                 if (!head) out.write(bytes)
                 out.flush()
+                200 to bytes.size.toLong()
             }
             is Route.FileRoute -> sendFile(route.file, route.contentType, req, out, keepAlive, head)
             is Route.FolderRoute -> {
                 val f = File(route.dir, rest)
-                if (!f.isFile) return writeStatus(out, 404, "Not Found", keepAlive)
+                if (!f.isFile) { writeStatus(out, 404, "Not Found", keepAlive); return 404 to 0L }
                 sendFile(f, route.contentType(rest), req, out, keepAlive, head)
             }
         }
     }
 
-    private fun sendFile(file: File, type: String, req: Request, out: OutputStream, keepAlive: Boolean, head: Boolean) {
+    private fun sendFile(file: File, type: String, req: Request, out: OutputStream, keepAlive: Boolean, head: Boolean): Pair<Int, Long> {
         val length = file.length()
         var start = 0L
         var end = length - 1
@@ -143,12 +156,12 @@ class MediaServer(bindAddress: InetAddress? = null) : Closeable {
         }
         if (start > end || start >= length) {
             val sb = "HTTP/1.1 416 Range Not Satisfiable\r\nContent-Range: bytes */$length\r\nContent-Length: 0\r\n\r\n"
-            out.write(sb.toByteArray()); out.flush(); return
+            out.write(sb.toByteArray()); out.flush(); return 416 to 0L
         }
         val count = end - start + 1
         val extra = if (partial) "Content-Range: bytes $start-$end/$length\r\n" else ""
         writeHeaders(out, if (partial) 206 else 200, if (partial) "Partial Content" else "OK", type, count, keepAlive, cache = true, extra = extra)
-        if (head) { out.flush(); return }
+        if (head) { out.flush(); return (if (partial) 206 else 200) to 0L }
         RandomAccessFile(file, "r").use { f ->
             f.seek(start)
             val buf = ByteArray(256 * 1024)
@@ -161,6 +174,7 @@ class MediaServer(bindAddress: InetAddress? = null) : Closeable {
             }
         }
         out.flush()
+        return (if (partial) 206 else 200) to count
     }
 
     private fun writeHeaders(out: OutputStream, code: Int, msg: String, type: String, length: Long, keepAlive: Boolean, cache: Boolean, extra: String = "") {

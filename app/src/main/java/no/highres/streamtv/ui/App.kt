@@ -39,6 +39,7 @@ import no.highres.streamtv.ui.components.SyncPanel
 import no.highres.streamtv.ui.screens.LibraryScreen
 import no.highres.streamtv.ui.screens.MiniPlayer
 import no.highres.streamtv.ui.screens.PairSheetContent
+import no.highres.streamtv.ui.screens.PlaybackProblemContent
 import no.highres.streamtv.ui.screens.PhonePlayerActions
 import no.highres.streamtv.ui.screens.PhonePlayerScreen
 import no.highres.streamtv.ui.screens.PlayerScreen
@@ -60,6 +61,7 @@ fun App(vm: MainViewModel, hasFileAccess: Boolean, inPip: Boolean, onGrantAccess
     val progress by vm.progress.collectAsState()
     val tvs by vm.tvs.collectAsState()
     val np by vm.nowPlaying.collectAsState()
+    val playbackProblem by vm.playbackProblem.collectAsState()
     val screen by vm.screen.collectAsState()
     val film by vm.film.collectAsState()
     val tvSheet by vm.tvSheet.collectAsState()
@@ -168,6 +170,10 @@ fun App(vm: MainViewModel, hasFileAccess: Boolean, inPip: Boolean, onGrantAccess
                     note = stringResource(R.string.sync_tv_note),
                 )
             }
+        }
+
+        Sheet(playbackProblem != null, onDismiss = vm::closePlaybackProblem) {
+            playbackProblem?.let { PlaybackProblemContent(it, vm::pairDetailsCopied, vm::closePlaybackProblem) }
         }
 
         Sheet(linkSheet, onDismiss = vm::closeLinkSheet) {

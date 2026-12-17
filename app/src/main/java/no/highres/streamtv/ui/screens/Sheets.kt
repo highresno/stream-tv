@@ -39,6 +39,7 @@ import no.highres.streamtv.ui.FilmSheet
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import no.highres.streamtv.ui.components.SecondaryButton
+import no.highres.streamtv.playback.PlaybackProblem
 import no.highres.streamtv.ui.PairPhase
 import no.highres.streamtv.ui.PairState
 import no.highres.streamtv.ui.clock
@@ -252,6 +253,23 @@ private fun TargetRow(icon: androidx.compose.ui.graphics.vector.ImageVector, nam
             Text(kind, style = Type.caption, color = c.muted)
         }
         Text(status, style = Type.caption.copy(fontWeight = FontWeight.SemiBold), color = if (active) c.success else c.muted)
+    }
+}
+
+/** Why playback on the TV failed, with the report to copy. */
+@Composable
+fun PlaybackProblemContent(problem: PlaybackProblem, onCopied: () -> Unit, onClose: () -> Unit) {
+    val c = Theme.colors
+    val clipboard = LocalClipboardManager.current
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.s1), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(stringResource(R.string.tv_problem_title, problem.tvName), style = Type.title, color = c.text, textAlign = TextAlign.Center)
+        Text(problem.message, style = Type.small, color = c.warning, textAlign = TextAlign.Center)
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.s3)) {
+        problem.details?.let { details ->
+            SecondaryButton(stringResource(R.string.pair_copy_details), null, { clipboard.setText(AnnotatedString(details)); onCopied() }, Modifier.weight(1f))
+        }
+        PrimaryButton(stringResource(R.string.close), onClose, Modifier.weight(1f))
     }
 }
 

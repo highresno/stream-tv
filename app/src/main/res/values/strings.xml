@@ -95,6 +95,12 @@
     <string name="toast_stopped">Playback stopped</string>
     <string name="toast_connected">Selected %1$s</string>
     <string name="toast_unsupported">This format can\'t be played without full conversion.</string>
+    <string name="tv_problem_title">Couldn\'t play on %1$s</string>
+    <string name="tv_cant_hevc">%1$s is an %2$s, which can\'t play HEVC (H.265) video. This file needs an Apple TV 4K, or a version in H.264.</string>
+    <string name="tv_cant_resolution">%1$s is an %2$s, which plays video up to 1080p. This file is %3$d×%4$d.</string>
+    <string name="tv_cant_10bit">Apple TVs can\'t play 10-bit H.264 video, and this file is 10-bit.</string>
+    <string name="tv_never_loaded">%1$s didn\'t start the video. Tap Copy details and share them so it can be fixed.</string>
+    <string name="close">Close</string>
     <string name="toast_play_failed">Couldn\'t start playback on %1$s: %2$s</string>
     <string name="toast_ended">Finished: %1$s</string>
     <string name="toast_no_wifi">Connect the phone to Wi-Fi first.</string>

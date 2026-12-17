@@ -78,6 +78,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val progress = graph.progress.all
     val tvs = graph.discovery.tvs
     val nowPlaying = graph.playback.state
+    val playbackProblem = graph.playback.problem
+    fun closePlaybackProblem() = graph.playback.dismissProblem()
     val updater = graph.updater
     val phone = graph.phone.state
     val phonePlayer = graph.phone.player
